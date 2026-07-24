@@ -120,6 +120,35 @@ You can configure the application using environment variables:
 
 If these variables are set, the Web UI and API (except `/opds`) will require authentication.
 
+#### Publication and cover text
+
+The General Configuration section controls the publication name, cover text, default timezone, and optional edition. Enable **Cover Text in Cover Image** to render the configured template on the cover. The default template is:
+
+```text
+{{publication_name}}
+{{date}}
+```
+
+Supported placeholders are `{{publication_name}}`, `{{date}}`, `{{time}}`, `{{weekday}}`, `{{day}}`, `{{month}}`, `{{year}}`, `{{edition}}`, `{{article_count}}`, and `{{context}}`. Empty optional values do not add blank cover lines; unknown placeholders remain visible so a typo does not silently remove user content.
+
+Scheduled EPUBs use the timezone stored on their generation schedule. Manual and read-later EPUBs use the General Configuration default timezone. Invalid timezone names are logged and safely fall back to UTC.
+
+For example, configure the publication name as `The Sharpe Daily`, the template as:
+
+```text
+{{publication_name}}
+{{date}}
+{{edition}}
+```
+
+with the edition `Morning Edition`. For 23 July 2026 this renders:
+
+```text
+The Sharpe Daily
+Thursday, 23 July 2026
+Morning Edition
+```
+
 
 ### Read It Later
 
