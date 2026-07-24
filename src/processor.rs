@@ -1,4 +1,4 @@
-use crate::epub_gen::CoverTextConfig;
+use crate::epub_gen::{CoverTextConfig, PublicationContext};
 use crate::models::{Feed, GeneralConfig, ReadItLaterArticle};
 use crate::{epub_gen, feed};
 use anyhow::Result;
@@ -20,17 +20,19 @@ pub async fn generate_epub(
     output_path: &str,
     fetch_since_hours_override: Option<i32>,
     cover_text_context: Option<String>,
+    timezone_override: Option<String>,
+    generated_at: DateTime<Utc>,
 ) -> Result<()> {
     info!("Fetching {} feeds...", feeds.len());
 
     let (fetched_feeds, errors) = feed::fetch_feeds(&feeds).await;
 
-    let (since, image_timeout, cover_text) = {
+    let (since, image_timeout, cover_text, timezone, publication_name, edition) = {
         let conn = _db.lock().map_err(|_| anyhow::anyhow!("DB lock failed"))?;
         let config = crate::db::get_general_config(&conn)?;
         let fetch_since_hours = fetch_since_hours_override.unwrap_or(config.fetch_since_hours);
         let cover_text = cover_text_config_from_general_config(&config, cover_text_context);
-        (Utc::now() - ChronoDuration::hours(fetch_since_hours as i64), config.image_timeout_seconds, cover_text)
+        (Utc::now() - ChronoDuration::hours(fetch_since_hours as i64), config.image_timeout_seconds, cover_text, timezone_override.unwrap_or(config.default_timezone.clone()), config.publication_name, config.edition)
     };
     info!("Filtering items since: {}", since);
     let articles = feed::filter_items(fetched_feeds, errors, since).await;
@@ -39,17 +41,18 @@ pub async fn generate_epub(
         return Err(anyhow::anyhow!("No articles found in the last 24 hours."));
     }
 
-    generate_epub_from_articles(output_path, &articles, image_timeout, cover_text).await?;
+    let publication_context = PublicationContext::new(generated_at, &timezone, publication_name, edition, articles.len(), cover_text.context.clone());
+    generate_epub_from_articles(output_path, &articles, image_timeout, cover_text, publication_context).await?;
 
     Ok(())
 }
 
-async fn generate_epub_from_articles(output_path: &str, articles: &Vec<Article>, image_timeout: i32, cover_text: CoverTextConfig) -> Result<()> {
+async fn generate_epub_from_articles(output_path: &str, articles: &Vec<Article>, image_timeout: i32, cover_text: CoverTextConfig, publication_context: PublicationContext) -> Result<()> {
     let temp_path = get_temp_file_path(output_path);
     info!("Generating EPUB to temporary file: {:?}", temp_path);
     let file = std::fs::File::create(&temp_path)?;
 
-    match epub_gen::generate_epub_data(&articles, file, image_timeout, cover_text).await {
+    match epub_gen::generate_epub_data_with_context(&articles, file, image_timeout, cover_text, publication_context).await {
         Ok(_) => {
             info!("EPUB generation successful. moving to {}", output_path);
             std::fs::rename(&temp_path, output_path)?;
@@ -85,12 +88,29 @@ pub async fn generate_and_save(
     output_dir: &str,
     fetch_since_hours_override: Option<i32>,
     cover_text_context: Option<String>,
+    timezone_override: Option<String>,
 ) -> Result<String> {
-    let filename = format!("rss_digest_{}.epub", Utc::now().format("%Y%m%d_%H%M%S"));
+    let generated_at = Utc::now();
+    let config = {
+        let conn = db.lock().map_err(|_| anyhow::anyhow!("DB lock failed"))?;
+        crate::db::get_general_config(&conn)?
+    };
+    let timezone_name = timezone_override.clone().unwrap_or(config.default_timezone.clone());
+    let filename = format!("{}-{}.epub", sanitize_filename(&config.publication_name), generated_at.with_timezone(&crate::epub_gen::resolve_timezone(&timezone_name)).format("%Y-%m-%d"));
     let filepath = format!("{}/{}", output_dir, filename);
 
-    generate_epub(feeds, db, &filepath, fetch_since_hours_override, cover_text_context).await?;
+    generate_epub(feeds, db, &filepath, fetch_since_hours_override, cover_text_context, timezone_override, generated_at).await?;
     Ok(filename)
+}
+
+pub fn sanitize_filename(value: &str) -> String {
+    let slug = value.trim().chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect::<String>();
+    let mut result = String::new();
+    for part in slug.split('-').filter(|part| !part.is_empty()) {
+        if !result.is_empty() { result.push('-'); }
+        result.push_str(part);
+    }
+    if result.is_empty() { "rss-digest".to_string() } else { result }
 }
 
 pub fn cover_text_config_from_general_config(
@@ -103,6 +123,14 @@ pub fn cover_text_config_from_general_config(
         position: config.cover_text_position,
         size: config.cover_text_size,
         context,
+        template: if config.cover_text_template.trim().is_empty() {
+            crate::models::default_cover_text_template()
+        } else {
+            config.cover_text_template.clone()
+        },
+        publication_name: config.publication_name.clone(),
+        edition: config.edition.clone(),
+        default_timezone: config.default_timezone.clone(),
     }
 }
 
@@ -112,9 +140,10 @@ pub async fn generate_read_it_later_epub(
     image_timeout: i32,
     cover_text: CoverTextConfig,
 ) -> Result<String> {
+    let generated_at = Utc::now();
     let filename = format!(
         "read_it_later_{}.epub",
-        Utc::now().format("%Y%m%d_%H%M%S")
+        generated_at.format("%Y%m%d_%H%M%S")
     );
     let filepath = format!("{}/{}", output_dir, filename);
 
@@ -134,7 +163,8 @@ pub async fn generate_read_it_later_epub(
     if fetched_articles.is_empty() {
         return Err(anyhow::anyhow!("No content could be fetched."));
     }
-    generate_epub_from_articles(&filepath, &fetched_articles, image_timeout, cover_text).await?;
+    let publication_context = PublicationContext::new(generated_at, &cover_text.default_timezone, cover_text.publication_name.clone(), cover_text.edition.clone(), fetched_articles.len(), cover_text.context.clone());
+    generate_epub_from_articles(&filepath, &fetched_articles, image_timeout, cover_text, publication_context).await?;
     Ok(filename)
 }
 
@@ -166,5 +196,17 @@ async fn fetch_all_article_with_content(articles: Vec<ReadItLaterArticle>, clien
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_filename;
+
+    #[test]
+    fn sanitizes_publication_names_for_filesystems() {
+        assert_eq!(sanitize_filename("The Sharpe Daily"), "the-sharpe-daily");
+        assert_eq!(sanitize_filename("  /// "), "rss-digest");
+        assert_eq!(sanitize_filename("News & Weather!"), "news-weather");
     }
 }

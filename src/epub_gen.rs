@@ -6,7 +6,8 @@ use crate::image::process_images;
 use crate::templates::{XhtmlWrapper, MasterToc, TocEntry, SourceToc, ArticleEntry, ArticleTemplate, CategoryGroup, CoverTemplate};
 use anyhow::Result;
 use askama::Template;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use epub_builder::{EpubBuilder, EpubContent, EpubVersion, ReferenceType, ZipLibrary};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::env;
@@ -17,6 +18,7 @@ use image::{load_from_memory, DynamicImage, GenericImage, GenericImageView, Imag
 use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
 use tokio::task::JoinSet;
 use tracing::info;
+use tracing::warn;
 
 const EPUB_LANGUAGE_ENV: &str = "RSSPUB_EPUB_LANGUAGE";
 
@@ -38,6 +40,10 @@ pub struct CoverTextConfig {
     pub position: CoverTextPosition,
     pub size: CoverTextSize,
     pub context: Option<String>,
+    pub template: String,
+    pub publication_name: String,
+    pub edition: String,
+    pub default_timezone: String,
 }
 
 impl Default for CoverTextConfig {
@@ -48,15 +54,98 @@ impl Default for CoverTextConfig {
             position: CoverTextPosition::default(),
             size: CoverTextSize::default(),
             context: None,
+            template: "{{publication_name}}\n{{date}}".to_string(),
+            publication_name: "RSS Digest".to_string(),
+            edition: String::new(),
+            default_timezone: "UTC".to_string(),
         }
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct PublicationContext {
+    pub generated_at: DateTime<Tz>,
+    pub publication_name: String,
+    pub edition: String,
+    pub article_count: usize,
+    pub cover_context: Option<String>,
+}
+
+impl PublicationContext {
+    pub fn new(
+        generated_at: DateTime<Utc>,
+        timezone_name: &str,
+        publication_name: String,
+        edition: String,
+        article_count: usize,
+        cover_context: Option<String>,
+    ) -> Self {
+        let timezone = resolve_timezone(timezone_name);
+        Self {
+            generated_at: generated_at.with_timezone(&timezone),
+            publication_name,
+            edition,
+            article_count,
+            cover_context,
+        }
+    }
+}
+
+pub fn resolve_timezone(value: &str) -> Tz {
+    match value.parse() {
+        Ok(timezone) => timezone,
+        Err(_) => {
+            warn!(timezone = value, "Invalid publication timezone; falling back to UTC");
+            chrono_tz::UTC
+        }
+    }
+}
+
+pub fn render_cover_text_template(template: &str, context: &PublicationContext) -> String {
+    let values = [
+        ("publication_name", context.publication_name.clone()),
+        ("date", context.generated_at.format("%A, %-d %B %Y").to_string()),
+        ("time", context.generated_at.format("%H:%M").to_string()),
+        ("weekday", context.generated_at.format("%A").to_string()),
+        ("day", context.generated_at.format("%-d").to_string()),
+        ("month", context.generated_at.format("%B").to_string()),
+        ("year", context.generated_at.format("%Y").to_string()),
+        ("edition", context.edition.clone()),
+        ("article_count", context.article_count.to_string()),
+        ("context", context.cover_context.clone().unwrap_or_default()),
+    ];
+    let mut rendered = template.to_string();
+    for (name, value) in values {
+        rendered = rendered.replace(&format!("{{{{{name}}}}}"), &value);
+    }
+    let lines: Vec<&str> = rendered.lines().collect();
+    let mut result = Vec::new();
+    for line in lines {
+        if line.trim().is_empty() {
+            continue;
+        }
+        result.push(line);
+    }
+    result.join("\n")
+}
+
+#[allow(dead_code)]
 pub async fn generate_epub_data<W: Write + Seek + Send + 'static>(
     articles: &[Article],
     output: W,
     image_timeout_seconds: i32,
     cover_text: CoverTextConfig,
+) -> Result<()> {
+    let context = PublicationContext::new(Utc::now(), "UTC", "RSS Digest".to_string(), String::new(), articles.len(), cover_text.context.clone());
+    generate_epub_data_with_context(articles, output, image_timeout_seconds, cover_text, context).await
+}
+
+pub async fn generate_epub_data_with_context<W: Write + Seek + Send + 'static>(
+    articles: &[Article],
+    output: W,
+    image_timeout_seconds: i32,
+    cover_text: CoverTextConfig,
+    publication_context: PublicationContext,
 ) -> Result<()> {
     use crate::models::epub_message::{CompletionMessage, EpubPart};
     use crate::util;
@@ -118,23 +207,23 @@ pub async fn generate_epub_data<W: Write + Seek + Send + 'static>(
 
         builder.epub_version(EpubVersion::V33);
         builder
-            .metadata("author", "RSSPub RSS Book")
-            .map_err(|e| anyhow::anyhow!("{}", e))?;
-        builder
             .metadata("lang", epub_language())
             .map_err(|e| anyhow::anyhow!("{}", e))?;
         builder
             .metadata(
                 "title",
-                format!("RSS Digest - {}", Utc::now().format("%Y-%m-%d")),
+                format!("{} - {}", publication_context.publication_name, publication_context.generated_at.format("%Y-%m-%d")),
             )
+            .map_err(|e| anyhow::anyhow!("{}", e))?;
+        builder
+            .metadata("author", publication_context.publication_name.clone())
             .map_err(|e| anyhow::anyhow!("{}", e))?;
 
         let cover_path = util::COVER_LOCATION;
         if std::path::Path::new(cover_path).exists() {
             match std::fs::read(cover_path) {
                 Ok(cover_data) => {
-                    let cover_data = generate_cover_image(&cover_data, &cover_text);
+                    let cover_data = generate_cover_image(&cover_data, &cover_text, &publication_context);
                     builder
                         .add_cover_image("cover.jpg", cover_data.as_slice(), "image/jpeg")
                         .map_err(|e| anyhow::anyhow!("Failed to add cover image: {}", e))?;
@@ -418,7 +507,7 @@ mod tests {
     }
 }
 
-fn generate_cover_image(cover_data: &Vec<u8>, cover_text: &CoverTextConfig) -> Vec<u8> {
+fn generate_cover_image(cover_data: &Vec<u8>, cover_text: &CoverTextConfig, publication_context: &PublicationContext) -> Vec<u8> {
     let mut final_cover_data = cover_data.clone();
 
     if cover_text.enabled {
@@ -433,14 +522,8 @@ fn generate_cover_image(cover_data: &Vec<u8>, cover_text: &CoverTextConfig) -> V
                 let height = img.height() as f32 * size_ratio;
                 let height = if height < 20.0 { 20.0 } else { height };
                 let scale = PxScale::from(height);
-                let mut lines = Vec::new();
-                if let Some(context) = cover_text.context.as_deref() {
-                    let context = context.trim();
-                    if !context.is_empty() {
-                        lines.push(context.to_string());
-                    }
-                }
-                lines.push(Utc::now().format("%Y-%m-%d %H:%M").to_string());
+                let rendered = render_cover_text_template(&cover_text.template, publication_context);
+                let lines: Vec<String> = rendered.lines().map(str::to_string).collect();
 
                 let scaled_font = font.as_scaled(scale);
                 let line_widths: Vec<u32> = lines
@@ -570,6 +653,43 @@ where
         last_glyph_id = Some(id);
     }
     text_width as u32
+}
+
+#[cfg(test)]
+mod template_tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn context(timezone: &str) -> PublicationContext {
+        PublicationContext::new(
+            Utc.with_ymd_and_hms(2026, 7, 23, 20, 30, 0).unwrap(),
+            timezone,
+            "The Sharpe Daily".to_string(),
+            "Morning Edition".to_string(),
+            42,
+            Some("Technology".to_string()),
+        )
+    }
+
+    #[test]
+    fn renders_newspaper_default_and_values() {
+        let rendered = render_cover_text_template("{{publication_name}}\n{{date}}\n{{edition}}\n{{article_count}}", &context("UTC"));
+        assert_eq!(rendered, "The Sharpe Daily\nThursday, 23 July 2026\nMorning Edition\n42");
+    }
+
+    #[test]
+    fn converts_timezone_and_falls_back_for_invalid_timezone() {
+        let rendered = render_cover_text_template("{{date}} {{time}}", &context("Europe/London"));
+        assert_eq!(rendered, "Thursday, 23 July 2026 21:30");
+        let invalid = context("not/a-timezone");
+        assert_eq!(invalid.generated_at.format("%H:%M").to_string(), "20:30");
+    }
+
+    #[test]
+    fn preserves_unknown_placeholders_and_handles_empty_values() {
+        let empty = PublicationContext::new(Utc.with_ymd_and_hms(2026, 7, 23, 20, 30, 0).unwrap(), "UTC", "RSS Digest".to_string(), String::new(), 0, None);
+        assert_eq!(render_cover_text_template("{{date}}\n{{edition}}\n{{context}}\n{{unknown}}", &empty), "Thursday, 23 July 2026\n{{unknown}}");
+    }
 }
 
 fn populate_epub_data(builder: &mut EpubBuilder<ZipLibrary>, parts: Vec<EpubPart>) -> Result<()> {

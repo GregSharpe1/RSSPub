@@ -71,7 +71,7 @@ pub async fn generate_epub_adhoc(
 
     tokio::spawn(async move {
         info!("Starting background EPUB generation...");
-        match processor::generate_and_save(feeds_to_fetch, &db_clone, util::EPUB_OUTPUT_DIR, None, None).await
+        match processor::generate_and_save(feeds_to_fetch, &db_clone, util::EPUB_OUTPUT_DIR, None, None, None).await
         {
             Ok(filename) => {
                 info!("Background generation completed successfully: {}", filename);
@@ -117,7 +117,8 @@ async fn download_latest_by_prefix(prefix: &str) -> Result<Response, (StatusCode
         )
     })? {
         if let Ok(name) = entry.file_name().into_string() {
-            if name.starts_with(prefix) && name.ends_with(".epub") {
+            let is_rss_file = prefix == RSS_DIGEST && !name.starts_with(READ_IT_LATER);
+            if (name.starts_with(prefix) || is_rss_file) && name.ends_with(".epub") {
                 matching_files.push(name);
             }
         }
