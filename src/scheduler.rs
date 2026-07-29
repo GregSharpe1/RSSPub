@@ -6,14 +6,16 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_cron_scheduler::{Job, JobScheduler};
+use tokio::sync::Mutex as TokioMutex;
 use tracing::{error, info};
 use crate::db::category_db;
 use crate::db::feed_db;
 
 const RSS: &'static str = "rss";
 const READ_IT_LATER: &'static str = "read_it_later";
+pub const WALLABAG: &str = "wallabag";
 
-pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>) -> Result<JobScheduler> {
+pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>, wallabag_sync_lock: Arc<TokioMutex<()>>) -> Result<JobScheduler> {
     let sched = JobScheduler::new().await?;
 
     let cleanup_job = Job::new_async("0 0 * * * *", |_uuid, _l| {
@@ -40,6 +42,7 @@ pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>) -> Result<JobSchedu
             let category_ids = schedule.category_ids.clone();
             let override_to_email = schedule.override_to_email.clone();
             let fetch_since_hours_override = schedule.fetch_since_hours_override;
+            let wallabag_lock = wallabag_sync_lock.clone();
             info!("Adding schedule: {}", schedule.cron_expression);
 
             match Job::new_async(schedule.cron_expression.as_str(), move |_uuid, _l| {
@@ -47,6 +50,7 @@ pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>) -> Result<JobSchedu
                 let job_type = job_type.clone();
                 let category_ids = category_ids.clone();
                 let override_to_email = override_to_email.clone();
+                let wallabag_lock = wallabag_lock.clone();
                 Box::pin(async move {
                     info!("Running scheduled generation for type: {}", job_type);
                     if job_type == RSS {
@@ -62,6 +66,10 @@ pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>) -> Result<JobSchedu
                     } else if job_type == READ_IT_LATER {
                         if let Err(e) = run_read_it_later_generation(db, override_to_email).await {
                             error!("Scheduled generation (Read It Later) failed: {}", e);
+                        }
+                    } else if job_type == WALLABAG {
+                        if let Err(e) = crate::wallabag::sync::sync_with_parts(db, wallabag_lock).await {
+                            error!("Scheduled generation (Wallabag) failed: {}", e);
                         }
                     } else {
                         error!("Unknown schedule type: {}", job_type);
@@ -203,7 +211,16 @@ pub async fn cleanup_old_files() -> Result<()> {
         if let Ok(modified) = metadata.modified() {
             if modified.elapsed().unwrap_or_default() > Duration::from_secs(48 * 3600) {
                 info!("Deleting old file: {:?}", entry.path());
+                let filename = entry.file_name().to_string_lossy().to_string();
+                let persistent = {
+                    let conn = rusqlite::Connection::open("./db/rpub.db")?;
+                    conn.query_row("SELECT persistent FROM epub_publications WHERE filename=?1", [&filename], |row| row.get::<_, bool>(0)).unwrap_or(false)
+                };
+                if persistent { continue; }
                 tokio::fs::remove_file(entry.path()).await?;
+                if let Ok(conn) = rusqlite::Connection::open("./db/rpub.db") {
+                    let _ = db::delete_epub_publication(&conn, &filename);
+                }
             }
         }
     }

@@ -1,4 +1,4 @@
-export type ScheduleType = "rss" | "read_it_later";
+export type ScheduleType = "rss" | "read_it_later" | "wallabag";
 
 export type ScheduleFrequency = "daily" | "weekly" | "monthly";
 

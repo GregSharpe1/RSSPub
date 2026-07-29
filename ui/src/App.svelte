@@ -12,12 +12,13 @@
     import ReadItLaterSection from "./components/ReadItLaterSection.svelte";
     import DomainOverrideSection from "./components/DomainOverrideSection.svelte";
     import Tabs from "./components/Tabs.svelte";
+    import WallabagSection from "./components/WallabagSection.svelte";
     import { onMount } from "svelte";
     import { api } from "./lib/api";
     import { isAuthenticated, authHeader, isLoginVisible } from "./lib/store";
 
     let activeTab = "Dashboard";
-    const tabs = ["Dashboard", "Configuration", "Read It Later", "Domain Override"];
+    const tabs = ["Dashboard", "Configuration", "Read It Later", "Wallabag", "Domain Override"];
 
     onMount(async () => {
         window.addEventListener("unauthorized", () => {
@@ -76,6 +77,8 @@
                     <ReadItLaterSection />
                 </div>
             </main>
+        {:else if activeTab === "Wallabag"}
+            <main class="dashboard-grid"><div class="column left-col"><WallabagSection /></div></main>
         {:else if activeTab === "Domain Override"}
             <main class="dashboard-grid">
                 <div class="column left-col">
