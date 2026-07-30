@@ -12,6 +12,7 @@ It also serves an OPDS feed, making it easy to download the generated EPUBs dire
 ## Features
 
 - **Read It Later:** Save articles to read later. It will created different EPUB for read later articles and marked as read once epub is generated.(Can be saved via web UI or post request via IOS shortcut or Android app [http shortcut](https://play.google.com/store/apps/details?id=ch.rmy.android.http_shortcuts&hl=en_IN)
+- **Wallabag:** Import unread Wallabag entries, optionally filter by an exact tag, and publish one persistent EPUB per entry through the existing OPDS catalogue.
 - **RSS/Atom Parsing:** Automatically fetches and parses content from your configured feeds.
 - **EPUB Generation:** Compiles articles into a well-formatted EPUB ebook.
 - **Image Optimization:** Downloads and processes images for optimal e-reader viewing (grayscale, resizing).
@@ -116,7 +117,8 @@ You can configure the application using environment variables:
 -   `EMAIL_TLS`: Configure SMTP encryption mode. Defaults to `starttls`.
     -   `starttls` : Uses STARTTLS for opportunistic encryption.
     -   `relay`    : Uses implicit TLS.
-    -   `plaintext`: Uses an unencrypted connection.
+     -   `plaintext`: Uses an unencrypted connection.
+-   `WALLABAG_ENABLED`, `WALLABAG_URL`, `WALLABAG_USERNAME`, `WALLABAG_PASSWORD`, `WALLABAG_CLIENT_ID`, and `WALLABAG_CLIENT_SECRET`: Override Wallabag integration settings. Optional `WALLABAG_TAG`, `WALLABAG_UNREAD_ONLY`, `WALLABAG_POST_IMPORT_ACTION`, and `WALLABAG_REGENERATE_UPDATED` are also supported.
 
 If these variables are set, the Web UI and API (except `/opds`) will require authentication.
 
