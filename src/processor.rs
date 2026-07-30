@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::{info, warn};
 use crate::feed::{Article, ArticleSource};
+use crate::wallabag::models::WallabagEntry;
 use crate::util::content_extractors;
 
 pub const READ_IT_LATER_COVER_TEXT_CONTEXT: &str = "Read it later";
@@ -44,7 +45,7 @@ pub async fn generate_epub(
     Ok(())
 }
 
-async fn generate_epub_from_articles(output_path: &str, articles: &Vec<Article>, image_timeout: i32, cover_text: CoverTextConfig) -> Result<()> {
+pub(crate) async fn generate_epub_from_articles(output_path: &str, articles: &Vec<Article>, image_timeout: i32, cover_text: CoverTextConfig) -> Result<()> {
     let temp_path = get_temp_file_path(output_path);
     info!("Generating EPUB to temporary file: {:?}", temp_path);
     let file = std::fs::File::create(&temp_path)?;
@@ -61,6 +62,20 @@ async fn generate_epub_from_articles(output_path: &str, articles: &Vec<Article>,
         }
     }?;
     Ok(())
+}
+
+pub async fn generate_wallabag_epub(entry: &WallabagEntry, output_dir: &str, image_timeout: i32, cover_text: CoverTextConfig) -> Result<String> {
+    let filename = format!("wallabag_{}.epub", entry.id);
+    let path = format!("{}/{}", output_dir, filename);
+    let article = Article {
+        title: entry.title.clone(),
+        link: entry.url.clone(),
+        content: entry.content.clone(),
+        pub_date: entry.published_at.unwrap_or(entry.created_at),
+        article_source: ArticleSource { source: "Wallabag".to_string(), position: 0, category: None },
+    };
+    generate_epub_from_articles(&path, &vec![article], image_timeout, cover_text).await?;
+    Ok(filename)
 }
 
 fn get_temp_file_path(output_path: &str) -> PathBuf {
