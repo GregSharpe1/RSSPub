@@ -80,21 +80,18 @@
         <select bind:value={draft.scheduleType} class="modern-select type-select" aria-label="Schedule Type">
             <option value="rss">RSS Generator</option>
             <option value="read_it_later">Read It Later</option>
-            <option value="wallabag">Wallabag</option>
         </select>
 
-        {#if draft.scheduleType !== "wallabag"}
-            <input
-                bind:value={draft.overrideToEmail}
-                type="email"
-                multiple
-                class="modern-select email-input"
-                placeholder="Recipient email(s) [optional]"
-            />
-        {/if}
+        <input
+            bind:value={draft.overrideToEmail}
+            type="email"
+            multiple
+            class="modern-select email-input"
+            placeholder="Recipient email(s) [optional]"
+        />
     </div>
 
-    {#if draft.scheduleType !== "wallabag"}<div class="selection-hint">Multiple recipients can be separated with commas.</div>{/if}
+    <div class="selection-hint">Multiple recipients can be separated with commas.</div>
 
     {#if draft.scheduleType === "rss"}
         <div class="schedule-details-grid">

@@ -15,7 +15,6 @@ mod util;
 mod handlers;
 mod routes;
 mod templates;
-mod wallabag;
 
 use crate::models::AppState;
 use std::net::SocketAddr;
@@ -45,15 +44,13 @@ async fn main() {
 
     let conn = schema_init::init_db("./db/rpub.db").expect("Failed to initialize database");
     let db_mutex = Arc::new(Mutex::new(conn));
-    let wallabag_sync_lock = Arc::new(TokioMutex::new(()));
-    let sched = scheduler::init_scheduler(db_mutex.clone(), wallabag_sync_lock.clone())
+    let sched = scheduler::init_scheduler(db_mutex.clone())
         .await
         .expect("Failed to initialize scheduler");
 
     let state = Arc::new(AppState {
         db: db_mutex.clone(),
         scheduler: Arc::new(TokioMutex::new(sched)),
-        wallabag_sync_lock,
     });
 
     tokio::fs::create_dir_all(util::EPUB_OUTPUT_DIR).await.unwrap();
