@@ -74,7 +74,7 @@
     }
 
     function normalizeScheduleType(value: string): ScheduleType {
-        return value === "read_it_later" || value === "wallabag" ? value : "rss";
+        return value === "read_it_later" ? "read_it_later" : "rss";
     }
 
     function inferDraftFrequency(parts: string[]): ScheduleFrequency {
@@ -95,7 +95,7 @@
                 draft.scheduleType === "rss"
                     ? draft.categoryIds.map((id) => parseInt(id, 10)).filter((id) => !Number.isNaN(id))
                     : [],
-            override_to_email: draft.scheduleType === "wallabag" ? null : normalizeRecipientList(draft.overrideToEmail) || null,
+            override_to_email: normalizeRecipientList(draft.overrideToEmail) || null,
             fetch_since_hours_override:
                 draft.scheduleType === "rss" && trimmedFetchSinceHoursOverride
                     ? parseInt(trimmedFetchSinceHoursOverride, 10)
