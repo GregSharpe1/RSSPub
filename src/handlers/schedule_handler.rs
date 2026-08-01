@@ -51,6 +51,7 @@ pub async fn list_schedules(
                     if let Some(local_dt) = date.and_local_timezone(Local).single() {
                         response.push(ScheduleResponse {
                             id: s.id.unwrap_or_default(),
+                            name: s.name,
                             time: local_dt.to_rfc3339(),
                             active: s.active,
                             schedule_type: s.schedule_type,
@@ -80,6 +81,7 @@ pub async fn add_schedule(
     Json(payload): Json<AddScheduleRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let cron_expression = build_cron_expression(&payload)?;
+    let name = validate_schedule_name(payload.name)?;
     let override_to_email = validate_override_email(payload.override_to_email)?;
     if payload.schedule_type == "wallabag" && override_to_email.is_some() { return Err((StatusCode::BAD_REQUEST, "override_to_email is not supported for wallabag schedules".to_string())); }
     let fetch_since_hours_override = validate_fetch_since_hours_override(
@@ -101,6 +103,7 @@ pub async fn add_schedule(
         })?;
         db::add_schedule(
             &db,
+            name.as_deref(),
             &cron_expression,
             &payload.schedule_type,
             &payload.timezone,
@@ -124,6 +127,7 @@ pub async fn update_schedule(
     Json(payload): Json<AddScheduleRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let cron_expression = build_cron_expression(&payload)?;
+    let name = validate_schedule_name(payload.name)?;
     let override_to_email = validate_override_email(payload.override_to_email)?;
     if payload.schedule_type == "wallabag" && override_to_email.is_some() { return Err((StatusCode::BAD_REQUEST, "override_to_email is not supported for wallabag schedules".to_string())); }
     let fetch_since_hours_override = validate_fetch_since_hours_override(
@@ -141,6 +145,7 @@ pub async fn update_schedule(
         db::update_schedule(
             &db,
             id,
+            name.as_deref(),
             &cron_expression,
             &payload.schedule_type,
             &payload.timezone,
@@ -253,6 +258,25 @@ fn validate_fetch_since_hours_override(
             "fetch_since_hours_override is only supported for rss schedules".to_string(),
         )),
         value => Ok(value),
+    }
+}
+
+fn validate_schedule_name(name: Option<String>) -> Result<Option<String>, (StatusCode, String)> {
+    match name {
+        Some(name) => {
+            let name = name.trim();
+            if name.is_empty() {
+                Ok(None)
+            } else if name.len() > 100 {
+                Err((
+                    StatusCode::BAD_REQUEST,
+                    "Schedule name must be 100 characters or fewer".to_string(),
+                ))
+            } else {
+                Ok(Some(name.to_string()))
+            }
+        }
+        None => Ok(None),
     }
 }
 

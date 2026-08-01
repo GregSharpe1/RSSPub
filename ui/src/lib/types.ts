@@ -19,6 +19,7 @@ export type EmailConfig = {
 
 export type Schedule = {
     id: number;
+    name: string | null;
     time: string;
     active: boolean;
     schedule_type: ScheduleType | string;
@@ -30,6 +31,7 @@ export type Schedule = {
 };
 
 export type ScheduleDraft = {
+    name: string;
     hour: string;
     minute: string;
     scheduleType: ScheduleType;

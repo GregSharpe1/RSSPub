@@ -39,6 +39,7 @@ pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>, wallabag_sync_lock:
         if schedule.active {
             let db_clone = db_conn.clone();
             let job_type = schedule.schedule_type.clone();
+            let schedule_name = schedule.name.clone();
             let category_ids = schedule.category_ids.clone();
             let override_to_email = schedule.override_to_email.clone();
             let fetch_since_hours_override = schedule.fetch_since_hours_override;
@@ -48,6 +49,7 @@ pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>, wallabag_sync_lock:
             match Job::new_async(schedule.cron_expression.as_str(), move |_uuid, _l| {
                 let db = db_clone.clone();
                 let job_type = job_type.clone();
+                let schedule_name = schedule_name.clone();
                 let category_ids = category_ids.clone();
                 let override_to_email = override_to_email.clone();
                 let wallabag_lock = wallabag_lock.clone();
@@ -56,6 +58,7 @@ pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>, wallabag_sync_lock:
                     if job_type == RSS {
                         if let Err(e) = run_scheduled_generation(
                             db,
+                            schedule_name,
                             category_ids,
                             override_to_email,
                             fetch_since_hours_override,
@@ -93,6 +96,7 @@ pub async fn init_scheduler(db_conn: Arc<Mutex<Connection>>, wallabag_sync_lock:
 
 async fn run_scheduled_generation(
     db: Arc<Mutex<Connection>>,
+    schedule_name: Option<String>,
     category_ids: Vec<i64>,
     override_to_email: Option<String>,
     fetch_since_hours_override: Option<i32>,
@@ -129,6 +133,7 @@ async fn run_scheduled_generation(
         feeds,
         &db,
         crate::util::EPUB_OUTPUT_DIR,
+        schedule_name.as_deref(),
         fetch_since_hours_override,
         Some(cover_text_context),
     ).await?;

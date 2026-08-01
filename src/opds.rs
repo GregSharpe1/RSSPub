@@ -51,10 +51,26 @@ pub async fn generate_opds_feed(base_url: &str, dir_path: &str) -> Result<String
     let template_entries: Vec<OpdsEntry> = entries.iter().map(|(filename, modified)| {
         let download_url = format!("{}/epubs/{}", base_url, filename);
         let publication = publications.iter().find(|publication| publication.filename == *filename);
+        let publication = publications
+            .iter()
+            .find(|publication| publication.filename == *filename);
+        let schedule_name = schedule_name_from_filename(filename);
+        let fallback_title = match &schedule_name {
+            Some(name) => format!("{} - {}", name, modified.format("%Y-%m-%d")),
+            None => format!("RSS Digest - {}", modified.format("%Y-%m-%d")),
+        };
+        let fallback_description = match schedule_name {
+            Some(name) => format!("RSS Digest for {} ({})", name, modified.format("%Y-%m-%d")),
+            None => format!("RSS Digest for {}", modified.format("%Y-%m-%d")),
+        };
         OpdsEntry {
             filename: filename.clone(),
-            title: publication.map(|p| p.title.clone()).unwrap_or_else(|| format!("RSS Digest - {}", modified.format("%Y-%m-%d"))),
-            description: publication.and_then(|p| p.description.clone()).unwrap_or_else(|| format!("RSS Digest for {}", modified.format("%Y-%m-%d"))),
+            title: publication
+                .map(|p| p.title.clone())
+                .unwrap_or(fallback_title),
+            description: publication
+                .and_then(|p| p.description.clone())
+                .unwrap_or(fallback_description),
             author: publication.and_then(|p| p.author.clone()),
             source_url: publication.and_then(|p| p.source_url.clone()),
             modified: modified.to_rfc3339(),
@@ -70,4 +86,47 @@ pub async fn generate_opds_feed(base_url: &str, dir_path: &str) -> Result<String
     };
 
     Ok(template.render()?)
+}
+
+fn schedule_name_from_filename(filename: &str) -> Option<String> {
+    let name = filename.strip_prefix("rss_digest_")?.strip_suffix(".epub")?;
+    if name.len() <= 16 {
+        return None;
+    }
+    let (schedule_name, timestamp) = name.split_at(name.len() - 16);
+    let schedule_name = schedule_name.strip_suffix('_')?;
+    if timestamp.len() != 15
+        || timestamp.as_bytes().get(8) != Some(&b'_')
+        || !timestamp.chars().all(|c| c.is_ascii_digit() || c == '_')
+    {
+        return None;
+    }
+
+    let schedule_name = schedule_name
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!schedule_name.is_empty()).then_some(schedule_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::schedule_name_from_filename;
+
+    #[test]
+    fn extracts_schedule_name_from_generated_filename() {
+        assert_eq!(
+            schedule_name_from_filename("rss_digest_AI-News_20260801_120000.epub"),
+            Some("AI News".to_string())
+        );
+    }
+
+    #[test]
+    fn ignores_legacy_filenames() {
+        assert_eq!(
+            schedule_name_from_filename("rss_digest_20260801_120000.epub"),
+            None
+        );
+    }
 }

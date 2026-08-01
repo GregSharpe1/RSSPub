@@ -38,6 +38,7 @@
 
     function emptyDraft(): ScheduleDraft {
         return {
+            name: "",
             hour: "",
             minute: "",
             scheduleType: "rss",
@@ -87,6 +88,7 @@
     function toPayload(draft: ScheduleDraft) {
         const trimmedFetchSinceHoursOverride = normalizeOptionalText(draft.fetchSinceHoursOverride);
         const payload: any = {
+            name: draft.name.trim() || null,
             hour: draft.frequency === "hourly" ? 0 : parseInt(draft.hour, 10),
             minute: draft.frequency === "hourly" ? 0 : parseInt(draft.minute, 10),
             timezone: draft.timezone,
@@ -202,6 +204,7 @@
         const zonedDateParts = date ? getDatePartsInTimezone(date, timezone) : null;
 
         return {
+            name: schedule.name || "",
             hour: zonedDateParts?.hour || parts[2]?.padStart(2, "0") || "",
             minute: zonedDateParts?.minute || parts[1]?.padStart(2, "0") || "",
             scheduleType: normalizeScheduleType(schedule.schedule_type || "rss"),
@@ -372,6 +375,9 @@
                 {:else}
                     <div class="schedule-info">
                         <span class="schedule-time">{formatCron(schedule)}</span>
+                        {#if schedule.name}
+                            <span class="schedule-name">{schedule.name}</span>
+                        {/if}
                         <div class="schedule-meta-row">
                             <span class="schedule-type-badge">{schedule.schedule_type || "rss"}</span>
                             {#if (schedule.schedule_type || "rss") === "rss"}
@@ -440,6 +446,11 @@
     .schedule-time {
         font-size: 1.05rem;
         line-height: 1.3;
+    }
+
+    .schedule-name {
+        font-size: 0.9rem;
+        font-weight: 600;
     }
 
     .schedule-meta-row {

@@ -110,6 +110,8 @@ pub struct CreateCategoryRequest {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Schedule {
     pub id: Option<i64>,
+    #[serde(default)]
+    pub name: Option<String>,
     pub cron_expression: String,
     pub active: bool,
     #[serde(default = "default_schedule_type")]
@@ -184,6 +186,7 @@ pub struct FeedPosition {
 #[derive(Serialize)]
 pub struct ScheduleResponse {
     pub id: i64,
+    pub name: Option<String>,
     pub time: String,
     pub active: bool,
     pub schedule_type: String,
@@ -196,6 +199,8 @@ pub struct ScheduleResponse {
 
 #[derive(Deserialize)]
 pub struct AddScheduleRequest {
+    #[serde(default)]
+    pub name: Option<String>,
     pub hour: u32,
     pub minute: u32,
     #[serde(default = "default_timezone")]

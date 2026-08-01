@@ -10,6 +10,7 @@ pub mod schema_init;
 
 pub fn add_schedule(
     conn: &Connection,
+    name: Option<&str>,
     cron_expression: &str,
     schedule_type: &str,
     timezone: &str,
@@ -19,8 +20,8 @@ pub fn add_schedule(
 ) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
-        "INSERT INTO schedules (cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![cron_expression, true, schedule_type, timezone, override_to_email, fetch_since_hours_override, Utc::now().to_rfc3339()],
+        "INSERT INTO schedules (name, cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![name, cron_expression, true, schedule_type, timezone, override_to_email, fetch_since_hours_override, Utc::now().to_rfc3339()],
     )?;
     let schedule_id = tx.last_insert_rowid();
     save_schedule_categories(&tx, schedule_id, category_ids)?;
@@ -30,19 +31,20 @@ pub fn add_schedule(
 
 pub fn get_schedules(conn: &Connection) -> Result<Vec<Schedule>> {
     let mut stmt = conn.prepare(
-        "SELECT id, cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override FROM schedules",
+        "SELECT id, name, cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override FROM schedules",
     )?;
     let schedule_iter = stmt.query_map([], |row| {
         let id: i64 = row.get(0)?;
         Ok(Schedule {
             id: Some(id),
-            cron_expression: row.get(1)?,
-            active: row.get(2)?,
-            schedule_type: row.get(3)?,
-            timezone: row.get(4)?,
+            name: row.get(1)?,
+            cron_expression: row.get(2)?,
+            active: row.get(3)?,
+            schedule_type: row.get(4)?,
+            timezone: row.get(5)?,
             category_ids: get_schedule_category_ids(conn, id)?,
-            override_to_email: row.get(5)?,
-            fetch_since_hours_override: row.get(6)?,
+            override_to_email: row.get(6)?,
+            fetch_since_hours_override: row.get(7)?,
         })
     })?;
 
@@ -56,6 +58,7 @@ pub fn get_schedules(conn: &Connection) -> Result<Vec<Schedule>> {
 pub fn update_schedule(
     conn: &Connection,
     id: i64,
+    name: Option<&str>,
     cron_expression: &str,
     schedule_type: &str,
     timezone: &str,
@@ -65,8 +68,8 @@ pub fn update_schedule(
 ) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
-        "UPDATE schedules SET cron_expression = ?1, schedule_type = ?2, timezone = ?3, override_to_email = ?4, fetch_since_hours_override = ?5, category_id = NULL WHERE id = ?6",
-        params![cron_expression, schedule_type, timezone, override_to_email, fetch_since_hours_override, id],
+        "UPDATE schedules SET name = ?1, cron_expression = ?2, schedule_type = ?3, timezone = ?4, override_to_email = ?5, fetch_since_hours_override = ?6, category_id = NULL WHERE id = ?7",
+        params![name, cron_expression, schedule_type, timezone, override_to_email, fetch_since_hours_override, id],
     )?;
     save_schedule_categories(&tx, id, category_ids)?;
     tx.commit()?;

@@ -39,6 +39,14 @@
 
 <form on:submit|preventDefault={handleSubmit} class="schedule-form">
     <div class="form-grid schedule-form-grid">
+        <input
+            bind:value={draft.name}
+            type="text"
+            maxlength="100"
+            class="modern-select schedule-name-input"
+            placeholder="Schedule name [optional]"
+        />
+
         <div class="input-group frequency-group">
             <select bind:value={draft.frequency} class="modern-select" aria-label="Frequency">
                 <option value="daily">Daily</option>
@@ -160,6 +168,10 @@
         grid-column: span 2;
     }
 
+    .schedule-name-input {
+        grid-column: span 2;
+    }
+
     .schedule-details-grid {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(180px, 220px);
@@ -243,6 +255,10 @@
 
     @media (max-width: 700px) {
         .email-input {
+            grid-column: 1 / -1;
+        }
+
+        .schedule-name-input {
             grid-column: 1 / -1;
         }
 

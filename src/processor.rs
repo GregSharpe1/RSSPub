@@ -98,14 +98,31 @@ pub async fn generate_and_save(
     feeds: Vec<Feed>,
     db: &Arc<Mutex<Connection>>,
     output_dir: &str,
+    schedule_name: Option<&str>,
     fetch_since_hours_override: Option<i32>,
     cover_text_context: Option<String>,
 ) -> Result<String> {
-    let filename = format!("rss_digest_{}.epub", Utc::now().format("%Y%m%d_%H%M%S"));
+    let schedule_name = schedule_name
+        .map(schedule_name_slug)
+        .filter(|name| !name.is_empty());
+    let filename = match schedule_name {
+        Some(name) => format!("rss_digest_{}_{}.epub", name, Utc::now().format("%Y%m%d_%H%M%S")),
+        None => format!("rss_digest_{}.epub", Utc::now().format("%Y%m%d_%H%M%S")),
+    };
     let filepath = format!("{}/{}", output_dir, filename);
 
     generate_epub(feeds, db, &filepath, fetch_since_hours_override, cover_text_context).await?;
     Ok(filename)
+}
+
+fn schedule_name_slug(name: &str) -> String {
+    name.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 pub fn cover_text_config_from_general_config(

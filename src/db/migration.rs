@@ -63,6 +63,14 @@ pub fn migrate_feed_schedule(conn: &Connection) -> Result<(), Error> {
     Ok(())
 }
 
+pub fn migrate_schedule_name(conn: &Connection) -> Result<(), Error> {
+    if !has_column(conn, "schedules", "name") {
+        conn.execute("ALTER TABLE schedules ADD COLUMN name TEXT", [])?;
+    }
+
+    Ok(())
+}
+
 pub fn migrate_schedule_timezone(conn: &Connection) -> Result<(), Error> {
     let count: i32 = conn
         .query_row(

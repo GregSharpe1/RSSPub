@@ -19,6 +19,7 @@ pub fn init_db(path: &str) -> rusqlite::Result<Connection> {
     conn.execute(
         "CREATE TABLE IF NOT EXISTS schedules (
             id INTEGER PRIMARY KEY,
+            name TEXT,
             cron_expression TEXT NOT NULL,
             active BOOLEAN NOT NULL DEFAULT 1,
             schedule_type TEXT NOT NULL DEFAULT 'rss',
@@ -138,6 +139,7 @@ pub fn init_db(path: &str) -> rusqlite::Result<Connection> {
     migration::migrate_constraint(&conn)?;
     migration::migrate_position(&conn)?;
     migration::migrate_feed_schedule(&conn)?;
+    migration::migrate_schedule_name(&conn)?;
     migration::migrate_schedule_timezone(&conn)?;
     migration::migrate_schedule_email_override(&conn)?;
     migration::migrate_schedule_fetch_since_hours_override(&conn)?;
