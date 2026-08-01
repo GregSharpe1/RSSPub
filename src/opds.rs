@@ -50,7 +50,6 @@ pub async fn generate_opds_feed(base_url: &str, dir_path: &str) -> Result<String
     let publications = rusqlite::Connection::open("./db/rpub.db").ok().and_then(|conn| crate::db::list_epub_publications(&conn).ok()).unwrap_or_default();
     let template_entries: Vec<OpdsEntry> = entries.iter().map(|(filename, modified)| {
         let download_url = format!("{}/epubs/{}", base_url, filename);
-        let publication = publications.iter().find(|publication| publication.filename == *filename);
         let publication = publications
             .iter()
             .find(|publication| publication.filename == *filename);
@@ -59,18 +58,28 @@ pub async fn generate_opds_feed(base_url: &str, dir_path: &str) -> Result<String
             Some(name) => format!("{} - {}", name, modified.format("%Y-%m-%d")),
             None => format!("RSS Digest - {}", modified.format("%Y-%m-%d")),
         };
-        let fallback_description = match schedule_name {
+        let fallback_description = match &schedule_name {
             Some(name) => format!("RSS Digest for {} ({})", name, modified.format("%Y-%m-%d")),
             None => format!("RSS Digest for {}", modified.format("%Y-%m-%d")),
         };
+        let title = if schedule_name.is_some() {
+            fallback_title
+        } else {
+            publication
+                .map(|p| p.title.clone())
+                .unwrap_or(fallback_title)
+        };
+        let description = if schedule_name.is_some() {
+            fallback_description
+        } else {
+            publication
+                .and_then(|p| p.description.clone())
+                .unwrap_or(fallback_description)
+        };
         OpdsEntry {
             filename: filename.clone(),
-            title: publication
-                .map(|p| p.title.clone())
-                .unwrap_or(fallback_title),
-            description: publication
-                .and_then(|p| p.description.clone())
-                .unwrap_or(fallback_description),
+            title,
+            description,
             author: publication.and_then(|p| p.author.clone()),
             source_url: publication.and_then(|p| p.source_url.clone()),
             modified: modified.to_rfc3339(),
