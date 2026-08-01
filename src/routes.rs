@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tower::ServiceBuilder;
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 use tracing::{info, warn};
-use crate::handlers::{auth_handler, config_handler, domain_override_handler, download_handler, email_handler, feed_handler, read_it_later_handler, schedule_handler, wallabag_handler};
+use crate::handlers::{auth_handler, config_handler, domain_override_handler, download_handler, email_handler, feed_handler, read_it_later_handler, schedule_handler};
 pub const RPUB_USERNAME: &'static str = "RPUB_USERNAME";
 pub const RPUB_PASSWORD: &'static str = "RPUB_PASSWORD";
 
@@ -85,14 +85,6 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .route("/domain-overrides/{id}", delete(domain_override_handler::delete_domain_override))
         .route("/auth/check", get(|| async { StatusCode::OK }));
-
-    let protected_routes = protected_routes
-        .route("/wallabag-config", get(wallabag_handler::get_config).post(wallabag_handler::save_config))
-        .route("/wallabag/test", post(wallabag_handler::test_connection))
-        .route("/wallabag/sync", post(wallabag_handler::run_sync))
-        .route("/wallabag/publications", get(wallabag_handler::list_publications))
-        .route("/wallabag/publications/{entry_id}/republish", post(wallabag_handler::republish))
-        .route("/wallabag/publications/{entry_id}", delete(wallabag_handler::delete_publication));
 
     let protected_routes =add_auth_to_routes(protected_routes);
 

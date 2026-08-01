@@ -144,7 +144,5 @@ pub fn init_db(path: &str) -> rusqlite::Result<Connection> {
     migration::migrate_schedule_categories(&conn)?;
     migration::migrate_general_config_cover_text(&conn)?;
     migration::migrate_email_config_smtp_username(&conn)?;
-    migration::migrate_wallabag_config(&conn)?;
-    migration::migrate_epub_publications(&conn)?;
     Ok(conn)
 }

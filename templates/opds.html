@@ -11,11 +11,10 @@
     <link rel="start" href="{{ base_url }}/opds" type="application/atom+xml;profile=opds-catalog;kind=navigation" />
     {% for entry in entries %}
     <entry>
-        <title>{{ entry.title }}</title>
+        <title>RSS Digest - {{ entry.date_str }}</title>
         <id>urn:rsspub:epub:{{ entry.filename }}</id>
         <updated>{{ entry.modified }}</updated>
-        {% if let Some(author) = entry.author %}<author><name>{{ author }}</name></author>{% endif %}
-        <content type="text">{{ entry.description }}</content>
+        <content type="text">RSS Digest for {{ entry.date_str }}</content>
         <link rel="http://opds-spec.org/acquisition" href="{{ entry.download_url }}" type="application/epub+zip" />
     </entry>
     {% endfor %}
