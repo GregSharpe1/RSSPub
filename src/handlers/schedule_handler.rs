@@ -3,7 +3,7 @@ use axum::extract::{Path, State};
 use axum::Json;
 use axum::http::StatusCode;
 use chrono_tz::Tz;
-use chrono::{Local, Timelike, Datelike};
+use chrono::{Local, Timelike, Datelike, Utc};
 use tracing::{info, warn};
 use crate::{db, email, scheduler};
 use crate::models::{AddScheduleRequest, AppState, ScheduleResponse};
@@ -23,6 +23,26 @@ pub async fn list_schedules(
     let mut response = Vec::new();
     for s in schedules {
         let parts: Vec<&str> = s.cron_expression.split_whitespace().collect();
+        if parts.len() >= 6
+            && parts[1] == "0"
+            && parts[2] == "*"
+            && parts[3] == "*"
+            && parts[4] == "*"
+            && parts[5] == "*"
+        {
+            response.push(ScheduleResponse {
+                id: s.id.unwrap_or_default(),
+                time: Utc::now().to_rfc3339(),
+                active: s.active,
+                schedule_type: s.schedule_type,
+                cron_expression: s.cron_expression.clone(),
+                timezone: s.timezone.clone(),
+                category_ids: s.category_ids.clone(),
+                override_to_email: s.override_to_email.clone(),
+                fetch_since_hours_override: s.fetch_since_hours_override,
+            });
+            continue;
+        }
         if parts.len() >= 5 {
             if let (Ok(minute), Ok(hour)) = (parts[1].parse::<u32>(), parts[2].parse::<u32>()) {
                 let now = Local::now();
@@ -155,6 +175,16 @@ fn build_cron_expression(payload: &AddScheduleRequest) -> Result<String, (Status
 
     let server_hour = target_in_server.hour();
     let server_minute = target_in_server.minute();
+
+    if payload.frequency == "hourly" {
+        if payload.schedule_type != "wallabag" {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "hourly frequency is only supported for wallabag schedules".to_string(),
+            ));
+        }
+        return Ok("0 * * * * *".to_string());
+    }
 
     let cron_expression = match payload.frequency.as_str() {
         "weekly" => {

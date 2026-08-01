@@ -1,6 +1,6 @@
 export type ScheduleType = "rss" | "read_it_later" | "wallabag";
 
-export type ScheduleFrequency = "daily" | "weekly" | "monthly";
+export type ScheduleFrequency = "daily" | "weekly" | "monthly" | "hourly";
 
 export type Category = {
     id: number;

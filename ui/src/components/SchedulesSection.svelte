@@ -78,6 +78,7 @@
     }
 
     function inferDraftFrequency(parts: string[]): ScheduleFrequency {
+        if (parts[1] === "0" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") return "hourly";
         if (parts[3] !== "*" && parts[5] === "*") return "monthly";
         if (parts[3] === "*" && parts[5] !== "*") return "weekly";
         return "daily";
@@ -86,8 +87,8 @@
     function toPayload(draft: ScheduleDraft) {
         const trimmedFetchSinceHoursOverride = normalizeOptionalText(draft.fetchSinceHoursOverride);
         const payload: any = {
-            hour: parseInt(draft.hour, 10),
-            minute: parseInt(draft.minute, 10),
+            hour: draft.frequency === "hourly" ? 0 : parseInt(draft.hour, 10),
+            minute: draft.frequency === "hourly" ? 0 : parseInt(draft.minute, 10),
             timezone: draft.timezone,
             schedule_type: draft.scheduleType,
             frequency: draft.frequency,
@@ -112,7 +113,7 @@
     }
 
     function validateDraft(draft: ScheduleDraft) {
-        if (!draft.hour || !draft.minute || !draft.timezone || !draft.scheduleType) {
+        if ((draft.frequency !== "hourly" && (!draft.hour || !draft.minute)) || !draft.timezone || !draft.scheduleType) {
             popup.set({
                 visible: true,
                 title: "Missing Information",
@@ -308,6 +309,10 @@
 
         const parts = cron.split(" ");
         if (parts.length < 5) return cron;
+
+        if (parts[1] === "0" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") {
+            return "Hourly";
+        }
 
         const min = parts[1].padStart(2, "0");
         const hour = parts[2].padStart(2, "0");

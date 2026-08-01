@@ -23,6 +23,12 @@
         dispatch("cancel");
     }
 
+    function handleScheduleTypeChange() {
+        if (draft.scheduleType !== "wallabag" && draft.frequency === "hourly") {
+            draft.frequency = "daily";
+        }
+    }
+
     let timezoneOptions: string[] = [];
 
     $: timezoneOptions =
@@ -38,6 +44,7 @@
                 <option value="daily">Daily</option>
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
+                {#if draft.scheduleType === "wallabag"}<option value="hourly">Hourly</option>{/if}
             </select>
             {#if draft.frequency === "weekly"}
                 <select bind:value={draft.dayOfWeek} class="modern-select" aria-label="Day of Week">
@@ -55,21 +62,23 @@
             {/if}
         </div>
 
-        <div class="input-group time-group">
-            <select bind:value={draft.hour} required class="modern-select time-select">
-                <option value="" disabled>HH</option>
-                {#each hours as h}
-                    <option value={h}>{h}</option>
-                {/each}
-            </select>
-            <span class="time-separator">:</span>
-            <select bind:value={draft.minute} required class="modern-select time-select">
-                <option value="" disabled>MM</option>
-                {#each minutes as m}
-                    <option value={m}>{m}</option>
-                {/each}
-            </select>
-        </div>
+        {#if draft.frequency !== "hourly"}
+            <div class="input-group time-group">
+                <select bind:value={draft.hour} required class="modern-select time-select">
+                    <option value="" disabled>HH</option>
+                    {#each hours as h}
+                        <option value={h}>{h}</option>
+                    {/each}
+                </select>
+                <span class="time-separator">:</span>
+                <select bind:value={draft.minute} required class="modern-select time-select">
+                    <option value="" disabled>MM</option>
+                    {#each minutes as m}
+                        <option value={m}>{m}</option>
+                    {/each}
+                </select>
+            </div>
+        {/if}
 
         <select bind:value={draft.timezone} class="modern-select timezone-select" aria-label="Timezone">
             {#each timezoneOptions as tz}
@@ -77,7 +86,7 @@
             {/each}
         </select>
 
-        <select bind:value={draft.scheduleType} class="modern-select type-select" aria-label="Schedule Type">
+        <select bind:value={draft.scheduleType} on:change={handleScheduleTypeChange} class="modern-select type-select" aria-label="Schedule Type">
             <option value="rss">RSS Generator</option>
             <option value="read_it_later">Read It Later</option>
             <option value="wallabag">Wallabag</option>
