@@ -78,7 +78,7 @@
     }
 
     function inferDraftFrequency(parts: string[]): ScheduleFrequency {
-        if (parts[1] === "0" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") return "hourly";
+        if (parts[0] === "0" && parts[1] === "*" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") return "hourly";
         if (parts[3] !== "*" && parts[5] === "*") return "monthly";
         if (parts[3] === "*" && parts[5] !== "*") return "weekly";
         return "daily";
@@ -310,7 +310,7 @@
         const parts = cron.split(" ");
         if (parts.length < 5) return cron;
 
-        if (parts[1] === "0" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") {
+        if (parts[0] === "0" && parts[1] === "*" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") {
             return "Hourly";
         }
 

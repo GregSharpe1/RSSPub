@@ -24,7 +24,8 @@ pub async fn list_schedules(
     for s in schedules {
         let parts: Vec<&str> = s.cron_expression.split_whitespace().collect();
         if parts.len() >= 6
-            && parts[1] == "0"
+            && parts[0] == "0"
+            && parts[1] == "*"
             && parts[2] == "*"
             && parts[3] == "*"
             && parts[4] == "*"
