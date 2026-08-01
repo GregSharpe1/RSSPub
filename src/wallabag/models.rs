@@ -49,16 +49,46 @@ where
     }
 }
 
+fn deserialize_string_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<Vec<String>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn parse_datetime(value: &str) -> Result<DateTime<Utc>, String> {
+    DateTime::parse_from_rfc3339(value)
+        .or_else(|_| DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%z"))
+        .map(|value| value.with_timezone(&Utc))
+        .map_err(|error| error.to_string())
+}
+
+fn deserialize_datetime<'de, D>(deserializer: D) -> Result<DateTime<Utc>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    parse_datetime(&String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+}
+
+fn deserialize_optional_datetime<'de, D>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer)?
+        .map(|value| parse_datetime(&value).map_err(serde::de::Error::custom))
+        .transpose()
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct WallabagEntry {
     pub id: i64,
     #[serde(default)] pub title: String,
     #[serde(default)] pub url: String,
     #[serde(default)] pub content: String,
-    #[serde(default = "epoch")] pub created_at: DateTime<Utc>,
-    #[serde(default = "epoch")] pub updated_at: DateTime<Utc>,
-    pub published_at: Option<DateTime<Utc>>,
-    #[serde(default)] pub published_by: Vec<String>,
+    #[serde(default = "epoch", deserialize_with = "deserialize_datetime")] pub created_at: DateTime<Utc>,
+    #[serde(default = "epoch", deserialize_with = "deserialize_datetime")] pub updated_at: DateTime<Utc>,
+    #[serde(default, deserialize_with = "deserialize_optional_datetime")] pub published_at: Option<DateTime<Utc>>,
+    #[serde(default, deserialize_with = "deserialize_string_vec")] pub published_by: Vec<String>,
     pub language: Option<String>,
     pub reading_time: Option<i32>,
     pub preview_picture: Option<String>,
@@ -90,7 +120,8 @@ mod tests {
             "content": "<p>Content</p>",
             "created_at": "2026-08-01T00:00:00+00:00",
             "updated_at": "2026-08-01T00:00:00+00:00",
-            "published_by": [],
+            "published_at": "2016-09-08T11:55:58+0200",
+            "published_by": null,
             "tags": ["test"],
             "is_archived": 0
         }"#).unwrap();
