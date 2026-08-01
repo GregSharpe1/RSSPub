@@ -3,7 +3,7 @@ use axum::extract::{Path, State};
 use axum::Json;
 use axum::http::StatusCode;
 use chrono_tz::Tz;
-use chrono::{Local, Timelike, Datelike};
+use chrono::{Local, Timelike, Datelike, Utc};
 use tracing::{info, warn};
 use crate::{db, email, scheduler};
 use crate::models::{AddScheduleRequest, AppState, ScheduleResponse};
@@ -23,6 +23,28 @@ pub async fn list_schedules(
     let mut response = Vec::new();
     for s in schedules {
         let parts: Vec<&str> = s.cron_expression.split_whitespace().collect();
+        if parts.len() >= 6
+            && parts[0] == "0"
+            && parts[1] == "*"
+            && parts[2] == "*"
+            && parts[3] == "*"
+            && parts[4] == "*"
+            && parts[5] == "*"
+        {
+            response.push(ScheduleResponse {
+                id: s.id.unwrap_or_default(),
+                name: s.name,
+                time: Utc::now().to_rfc3339(),
+                active: s.active,
+                schedule_type: s.schedule_type,
+                cron_expression: s.cron_expression.clone(),
+                timezone: s.timezone.clone(),
+                category_ids: s.category_ids.clone(),
+                override_to_email: s.override_to_email.clone(),
+                fetch_since_hours_override: s.fetch_since_hours_override,
+            });
+            continue;
+        }
         if parts.len() >= 5 {
             if let (Ok(minute), Ok(hour)) = (parts[1].parse::<u32>(), parts[2].parse::<u32>()) {
                 let now = Local::now();
@@ -30,6 +52,7 @@ pub async fn list_schedules(
                     if let Some(local_dt) = date.and_local_timezone(Local).single() {
                         response.push(ScheduleResponse {
                             id: s.id.unwrap_or_default(),
+                            name: s.name,
                             time: local_dt.to_rfc3339(),
                             active: s.active,
                             schedule_type: s.schedule_type,
@@ -59,7 +82,9 @@ pub async fn add_schedule(
     Json(payload): Json<AddScheduleRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let cron_expression = build_cron_expression(&payload)?;
+    let name = validate_schedule_name(payload.name)?;
     let override_to_email = validate_override_email(payload.override_to_email)?;
+    if payload.schedule_type == "wallabag" && override_to_email.is_some() { return Err((StatusCode::BAD_REQUEST, "override_to_email is not supported for wallabag schedules".to_string())); }
     let fetch_since_hours_override = validate_fetch_since_hours_override(
         &payload.schedule_type,
         payload.fetch_since_hours_override,
@@ -79,6 +104,7 @@ pub async fn add_schedule(
         })?;
         db::add_schedule(
             &db,
+            name.as_deref(),
             &cron_expression,
             &payload.schedule_type,
             &payload.timezone,
@@ -102,7 +128,9 @@ pub async fn update_schedule(
     Json(payload): Json<AddScheduleRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let cron_expression = build_cron_expression(&payload)?;
+    let name = validate_schedule_name(payload.name)?;
     let override_to_email = validate_override_email(payload.override_to_email)?;
+    if payload.schedule_type == "wallabag" && override_to_email.is_some() { return Err((StatusCode::BAD_REQUEST, "override_to_email is not supported for wallabag schedules".to_string())); }
     let fetch_since_hours_override = validate_fetch_since_hours_override(
         &payload.schedule_type,
         payload.fetch_since_hours_override,
@@ -118,6 +146,7 @@ pub async fn update_schedule(
         db::update_schedule(
             &db,
             id,
+            name.as_deref(),
             &cron_expression,
             &payload.schedule_type,
             &payload.timezone,
@@ -153,6 +182,16 @@ fn build_cron_expression(payload: &AddScheduleRequest) -> Result<String, (Status
 
     let server_hour = target_in_server.hour();
     let server_minute = target_in_server.minute();
+
+    if payload.frequency == "hourly" {
+        if payload.schedule_type != "wallabag" {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "hourly frequency is only supported for wallabag schedules".to_string(),
+            ));
+        }
+        return Ok("0 * * * * *".to_string());
+    }
 
     let cron_expression = match payload.frequency.as_str() {
         "weekly" => {
@@ -223,6 +262,25 @@ fn validate_fetch_since_hours_override(
     }
 }
 
+fn validate_schedule_name(name: Option<String>) -> Result<Option<String>, (StatusCode, String)> {
+    match name {
+        Some(name) => {
+            let name = name.trim();
+            if name.is_empty() {
+                Ok(None)
+            } else if name.len() > 100 {
+                Err((
+                    StatusCode::BAD_REQUEST,
+                    "Schedule name must be 100 characters or fewer".to_string(),
+                ))
+            } else {
+                Ok(Some(name.to_string()))
+            }
+        }
+        None => Ok(None),
+    }
+}
+
 fn validate_override_email(
     override_to_email: Option<String>,
 ) -> Result<Option<String>, (StatusCode, String)> {
@@ -276,7 +334,7 @@ async fn restart_schedule(
         if let Err(e) = sched.shutdown().await {
             warn!("Failed to shutdown previous scheduler: {}", e);
         }
-        match scheduler::init_scheduler(state.db.clone()).await {
+        match scheduler::init_scheduler(state.db.clone(), state.wallabag_sync_lock.clone()).await {
             Ok(new_sched) => *sched = new_sched,
             Err(e) => {
                 tracing::error!("Failed to restart scheduler: {}", e);

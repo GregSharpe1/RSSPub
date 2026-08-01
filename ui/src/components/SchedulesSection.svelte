@@ -38,6 +38,7 @@
 
     function emptyDraft(): ScheduleDraft {
         return {
+            name: "",
             hour: "",
             minute: "",
             scheduleType: "rss",
@@ -74,10 +75,11 @@
     }
 
     function normalizeScheduleType(value: string): ScheduleType {
-        return value === "read_it_later" ? "read_it_later" : "rss";
+        return value === "read_it_later" || value === "wallabag" ? value : "rss";
     }
 
     function inferDraftFrequency(parts: string[]): ScheduleFrequency {
+        if (parts[0] === "0" && parts[1] === "*" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") return "hourly";
         if (parts[3] !== "*" && parts[5] === "*") return "monthly";
         if (parts[3] === "*" && parts[5] !== "*") return "weekly";
         return "daily";
@@ -86,8 +88,9 @@
     function toPayload(draft: ScheduleDraft) {
         const trimmedFetchSinceHoursOverride = normalizeOptionalText(draft.fetchSinceHoursOverride);
         const payload: any = {
-            hour: parseInt(draft.hour, 10),
-            minute: parseInt(draft.minute, 10),
+            name: draft.name.trim() || null,
+            hour: draft.frequency === "hourly" ? 0 : parseInt(draft.hour, 10),
+            minute: draft.frequency === "hourly" ? 0 : parseInt(draft.minute, 10),
             timezone: draft.timezone,
             schedule_type: draft.scheduleType,
             frequency: draft.frequency,
@@ -95,7 +98,7 @@
                 draft.scheduleType === "rss"
                     ? draft.categoryIds.map((id) => parseInt(id, 10)).filter((id) => !Number.isNaN(id))
                     : [],
-            override_to_email: normalizeRecipientList(draft.overrideToEmail) || null,
+            override_to_email: draft.scheduleType === "wallabag" ? null : normalizeRecipientList(draft.overrideToEmail) || null,
             fetch_since_hours_override:
                 draft.scheduleType === "rss" && trimmedFetchSinceHoursOverride
                     ? parseInt(trimmedFetchSinceHoursOverride, 10)
@@ -112,7 +115,7 @@
     }
 
     function validateDraft(draft: ScheduleDraft) {
-        if (!draft.hour || !draft.minute || !draft.timezone || !draft.scheduleType) {
+        if ((draft.frequency !== "hourly" && (!draft.hour || !draft.minute)) || !draft.timezone || !draft.scheduleType) {
             popup.set({
                 visible: true,
                 title: "Missing Information",
@@ -201,6 +204,7 @@
         const zonedDateParts = date ? getDatePartsInTimezone(date, timezone) : null;
 
         return {
+            name: schedule.name || "",
             hour: zonedDateParts?.hour || parts[2]?.padStart(2, "0") || "",
             minute: zonedDateParts?.minute || parts[1]?.padStart(2, "0") || "",
             scheduleType: normalizeScheduleType(schedule.schedule_type || "rss"),
@@ -309,6 +313,10 @@
         const parts = cron.split(" ");
         if (parts.length < 5) return cron;
 
+        if (parts[0] === "0" && parts[1] === "*" && parts[2] === "*" && parts[3] === "*" && parts[4] === "*" && parts[5] === "*") {
+            return "Hourly";
+        }
+
         const min = parts[1].padStart(2, "0");
         const hour = parts[2].padStart(2, "0");
         const dom = parts[3];
@@ -367,6 +375,9 @@
                 {:else}
                     <div class="schedule-info">
                         <span class="schedule-time">{formatCron(schedule)}</span>
+                        {#if schedule.name}
+                            <span class="schedule-name">{schedule.name}</span>
+                        {/if}
                         <div class="schedule-meta-row">
                             <span class="schedule-type-badge">{schedule.schedule_type || "rss"}</span>
                             {#if (schedule.schedule_type || "rss") === "rss"}
@@ -435,6 +446,11 @@
     .schedule-time {
         font-size: 1.05rem;
         line-height: 1.3;
+    }
+
+    .schedule-name {
+        font-size: 0.9rem;
+        font-weight: 600;
     }
 
     .schedule-meta-row {

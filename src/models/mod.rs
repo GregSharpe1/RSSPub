@@ -5,6 +5,64 @@ use tokio_cron_scheduler::JobScheduler;
 
 pub mod epub_message;
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WallabagPostImportAction {
+    None,
+    Archive,
+    RemoveTag,
+    ArchiveAndRemoveTag,
+}
+
+impl Default for WallabagPostImportAction {
+    fn default() -> Self { Self::None }
+}
+
+impl WallabagPostImportAction {
+    pub fn as_str(self) -> &'static str {
+        match self { Self::None => "none", Self::Archive => "archive", Self::RemoveTag => "remove_tag", Self::ArchiveAndRemoveTag => "archive_and_remove_tag" }
+    }
+    pub fn from_db(value: &str) -> Self {
+        match value { "archive" => Self::Archive, "remove_tag" => Self::RemoveTag, "archive_and_remove_tag" => Self::ArchiveAndRemoveTag, _ => Self::None }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WallabagConfig {
+    pub enabled: bool,
+    pub base_url: String,
+    pub username: String,
+    #[serde(default, skip_serializing)]
+    pub password: String,
+    pub client_id: String,
+    #[serde(default, skip_serializing)]
+    pub client_secret: String,
+    pub tag: Option<String>,
+    pub unread_only: bool,
+    pub post_import_action: WallabagPostImportAction,
+    pub regenerate_updated_entries: bool,
+}
+
+impl Default for WallabagConfig {
+    fn default() -> Self { Self { enabled: false, base_url: String::new(), username: String::new(), password: String::new(), client_id: String::new(), client_secret: String::new(), tag: None, unread_only: true, post_import_action: Default::default(), regenerate_updated_entries: true } }
+}
+
+#[derive(Serialize)]
+pub struct WallabagConfigResponse {
+    pub enabled: bool, pub base_url: String, pub username: String, pub password_configured: bool,
+    pub client_id: String, pub client_secret_configured: bool, pub tag: Option<String>, pub unread_only: bool,
+    pub post_import_action: WallabagPostImportAction, pub regenerate_updated_entries: bool,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct WallabagSyncError { pub entry_id: i64, pub title: String, pub message: String }
+
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct WallabagSyncReport { pub discovered: usize, pub matched: usize, pub generated: usize, pub regenerated: usize, pub skipped: usize, pub failed: usize, pub archived: usize, pub tags_removed: usize, pub errors: Vec<WallabagSyncError> }
+
+#[derive(Serialize, Debug, Clone)]
+pub struct EpubPublication { pub filename: String, pub source_type: String, pub source_id: Option<String>, pub title: String, pub description: Option<String>, pub author: Option<String>, pub source_url: Option<String>, pub source_created_at: Option<String>, pub source_updated_at: Option<String>, pub generated_at: String, pub persistent: bool, pub last_error: Option<String> }
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Feed {
     pub id: Option<i64>,
@@ -52,6 +110,8 @@ pub struct CreateCategoryRequest {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Schedule {
     pub id: Option<i64>,
+    #[serde(default)]
+    pub name: Option<String>,
     pub cron_expression: String,
     pub active: bool,
     #[serde(default = "default_schedule_type")]
@@ -90,6 +150,7 @@ pub struct EmailConfig {
 pub struct AppState {
     pub db: Arc<Mutex<rusqlite::Connection>>,
     pub scheduler: Arc<TokioMutex<JobScheduler>>,
+    pub wallabag_sync_lock: Arc<TokioMutex<()>>,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +186,7 @@ pub struct FeedPosition {
 #[derive(Serialize)]
 pub struct ScheduleResponse {
     pub id: i64,
+    pub name: Option<String>,
     pub time: String,
     pub active: bool,
     pub schedule_type: String,
@@ -137,6 +199,8 @@ pub struct ScheduleResponse {
 
 #[derive(Deserialize)]
 pub struct AddScheduleRequest {
+    #[serde(default)]
+    pub name: Option<String>,
     pub hour: u32,
     pub minute: u32,
     #[serde(default = "default_timezone")]

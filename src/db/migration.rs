@@ -63,6 +63,14 @@ pub fn migrate_feed_schedule(conn: &Connection) -> Result<(), Error> {
     Ok(())
 }
 
+pub fn migrate_schedule_name(conn: &Connection) -> Result<(), Error> {
+    if !has_column(conn, "schedules", "name") {
+        conn.execute("ALTER TABLE schedules ADD COLUMN name TEXT", [])?;
+    }
+
+    Ok(())
+}
+
 pub fn migrate_schedule_timezone(conn: &Connection) -> Result<(), Error> {
     let count: i32 = conn
         .query_row(
@@ -225,5 +233,26 @@ pub fn migrate_email_config_smtp_username(conn: &Connection) -> Result<(), Error
         )?;
     }
 
+    Ok(())
+}
+
+pub fn migrate_wallabag_config(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch("CREATE TABLE IF NOT EXISTS wallabag_config (
+        id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT 0,
+        base_url TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', password TEXT NOT NULL DEFAULT '',
+        client_id TEXT NOT NULL DEFAULT '', client_secret TEXT NOT NULL DEFAULT '', tag TEXT,
+        unread_only BOOLEAN NOT NULL DEFAULT 1, post_import_action TEXT NOT NULL DEFAULT 'none',
+        regenerate_updated_entries BOOLEAN NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
+    );")?;
+    Ok(())
+}
+
+pub fn migrate_epub_publications(conn: &Connection) -> Result<(), Error> {
+    conn.execute_batch("CREATE TABLE IF NOT EXISTS epub_publications (
+        filename TEXT PRIMARY KEY, source_type TEXT NOT NULL, source_id TEXT, title TEXT NOT NULL,
+        description TEXT, author TEXT, source_url TEXT, source_created_at TEXT, source_updated_at TEXT,
+        generated_at TEXT NOT NULL, persistent BOOLEAN NOT NULL DEFAULT 0, last_error TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_epub_publications_source ON epub_publications(source_type, source_id);")?;
     Ok(())
 }

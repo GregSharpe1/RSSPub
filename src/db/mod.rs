@@ -1,7 +1,7 @@
 use chrono::Utc;
 use rusqlite::{Connection, Result, Transaction, params};
 
-use crate::models::{CoverTextColor, CoverTextPosition, CoverTextSize, DomainOverride, EmailConfig, GeneralConfig, ProcessorType, ReadItLaterArticle, Schedule};
+use crate::models::{CoverTextColor, CoverTextPosition, CoverTextSize, DomainOverride, EmailConfig, GeneralConfig, ProcessorType, ReadItLaterArticle, Schedule, WallabagConfig, WallabagPostImportAction, EpubPublication};
 
 pub mod category_db;
 pub mod feed_db;
@@ -10,6 +10,7 @@ pub mod schema_init;
 
 pub fn add_schedule(
     conn: &Connection,
+    name: Option<&str>,
     cron_expression: &str,
     schedule_type: &str,
     timezone: &str,
@@ -19,8 +20,8 @@ pub fn add_schedule(
 ) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
-        "INSERT INTO schedules (cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![cron_expression, true, schedule_type, timezone, override_to_email, fetch_since_hours_override, Utc::now().to_rfc3339()],
+        "INSERT INTO schedules (name, cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![name, cron_expression, true, schedule_type, timezone, override_to_email, fetch_since_hours_override, Utc::now().to_rfc3339()],
     )?;
     let schedule_id = tx.last_insert_rowid();
     save_schedule_categories(&tx, schedule_id, category_ids)?;
@@ -30,19 +31,20 @@ pub fn add_schedule(
 
 pub fn get_schedules(conn: &Connection) -> Result<Vec<Schedule>> {
     let mut stmt = conn.prepare(
-        "SELECT id, cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override FROM schedules",
+        "SELECT id, name, cron_expression, active, schedule_type, timezone, override_to_email, fetch_since_hours_override FROM schedules",
     )?;
     let schedule_iter = stmt.query_map([], |row| {
         let id: i64 = row.get(0)?;
         Ok(Schedule {
             id: Some(id),
-            cron_expression: row.get(1)?,
-            active: row.get(2)?,
-            schedule_type: row.get(3)?,
-            timezone: row.get(4)?,
+            name: row.get(1)?,
+            cron_expression: row.get(2)?,
+            active: row.get(3)?,
+            schedule_type: row.get(4)?,
+            timezone: row.get(5)?,
             category_ids: get_schedule_category_ids(conn, id)?,
-            override_to_email: row.get(5)?,
-            fetch_since_hours_override: row.get(6)?,
+            override_to_email: row.get(6)?,
+            fetch_since_hours_override: row.get(7)?,
         })
     })?;
 
@@ -56,6 +58,7 @@ pub fn get_schedules(conn: &Connection) -> Result<Vec<Schedule>> {
 pub fn update_schedule(
     conn: &Connection,
     id: i64,
+    name: Option<&str>,
     cron_expression: &str,
     schedule_type: &str,
     timezone: &str,
@@ -65,8 +68,8 @@ pub fn update_schedule(
 ) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
-        "UPDATE schedules SET cron_expression = ?1, schedule_type = ?2, timezone = ?3, override_to_email = ?4, fetch_since_hours_override = ?5, category_id = NULL WHERE id = ?6",
-        params![cron_expression, schedule_type, timezone, override_to_email, fetch_since_hours_override, id],
+        "UPDATE schedules SET name = ?1, cron_expression = ?2, schedule_type = ?3, timezone = ?4, override_to_email = ?5, fetch_since_hours_override = ?6, category_id = NULL WHERE id = ?7",
+        params![name, cron_expression, schedule_type, timezone, override_to_email, fetch_since_hours_override, id],
     )?;
     save_schedule_categories(&tx, id, category_ids)?;
     tx.commit()?;
@@ -295,6 +298,36 @@ pub fn delete_domain_override(conn: &Connection, id: i64) -> Result<()> {
     conn.execute("DELETE FROM domain_override WHERE id = ?1", params![id])?;
     Ok(())
 }
+
+pub fn get_wallabag_config(conn: &Connection) -> Result<WallabagConfig> {
+    let result = conn.query_row("SELECT enabled, base_url, username, password, client_id, client_secret, tag, unread_only, post_import_action, regenerate_updated_entries FROM wallabag_config WHERE id=1", [], |row| Ok(WallabagConfig { enabled: row.get(0)?, base_url: row.get(1)?, username: row.get(2)?, password: row.get(3)?, client_id: row.get(4)?, client_secret: row.get(5)?, tag: row.get(6)?, unread_only: row.get(7)?, post_import_action: WallabagPostImportAction::from_db(&row.get::<_, String>(8)?), regenerate_updated_entries: row.get(9)? }));
+    result.or_else(|e| if matches!(e, rusqlite::Error::QueryReturnedNoRows) { Ok(WallabagConfig::default()) } else { Err(e) })
+}
+
+pub fn save_wallabag_config(conn: &Connection, config: &WallabagConfig) -> Result<()> {
+    conn.execute("INSERT OR REPLACE INTO wallabag_config (id, enabled, base_url, username, password, client_id, client_secret, tag, unread_only, post_import_action, regenerate_updated_entries, updated_at) VALUES (1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)", params![config.enabled, config.base_url, config.username, config.password, config.client_id, config.client_secret, config.tag, config.unread_only, config.post_import_action.as_str(), config.regenerate_updated_entries, Utc::now().to_rfc3339()])?;
+    Ok(())
+}
+
+pub fn get_epub_publication(conn: &Connection, source_type: &str, source_id: &str) -> Result<Option<EpubPublication>> {
+    let mut stmt = conn.prepare("SELECT filename, source_type, source_id, title, description, author, source_url, source_created_at, source_updated_at, generated_at, persistent, last_error FROM epub_publications WHERE source_type=?1 AND source_id=?2")?;
+    let mut rows = stmt.query_map(params![source_type, source_id], publication_from_row)?;
+    rows.next().transpose()
+}
+
+pub fn list_epub_publications(conn: &Connection) -> Result<Vec<EpubPublication>> {
+    let mut stmt = conn.prepare("SELECT filename, source_type, source_id, title, description, author, source_url, source_created_at, source_updated_at, generated_at, persistent, last_error FROM epub_publications ORDER BY generated_at DESC")?;
+    stmt.query_map([], publication_from_row)?.collect()
+}
+
+fn publication_from_row(row: &rusqlite::Row<'_>) -> Result<EpubPublication> { Ok(EpubPublication { filename: row.get(0)?, source_type: row.get(1)?, source_id: row.get(2)?, title: row.get(3)?, description: row.get(4)?, author: row.get(5)?, source_url: row.get(6)?, source_created_at: row.get(7)?, source_updated_at: row.get(8)?, generated_at: row.get(9)?, persistent: row.get(10)?, last_error: row.get(11)? }) }
+
+pub fn save_epub_publication(conn: &Connection, publication: &EpubPublication) -> Result<()> {
+    conn.execute("INSERT OR REPLACE INTO epub_publications (filename, source_type, source_id, title, description, author, source_url, source_created_at, source_updated_at, generated_at, persistent, last_error) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)", params![publication.filename, publication.source_type, publication.source_id, publication.title, publication.description, publication.author, publication.source_url, publication.source_created_at, publication.source_updated_at, publication.generated_at, publication.persistent, publication.last_error])?;
+    Ok(())
+}
+
+pub fn delete_epub_publication(conn: &Connection, filename: &str) -> Result<()> { conn.execute("DELETE FROM epub_publications WHERE filename=?1", params![filename])?; Ok(()) }
 
 #[cfg(test)]
 mod tests {

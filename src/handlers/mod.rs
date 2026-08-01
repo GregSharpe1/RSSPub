@@ -17,6 +17,7 @@ pub mod email_handler;
 pub mod config_handler;
 pub mod domain_override_handler;
 pub mod category_handler;
+pub mod wallabag_handler;
 
 pub async fn opds_handler(headers: HeaderMap) -> Result<impl IntoResponse, (StatusCode, String)> {
     let host = headers
@@ -88,4 +89,3 @@ pub async fn upload_cover(mut multipart: Multipart) -> Result<StatusCode, (Statu
 
     Err((StatusCode::BAD_REQUEST, "No cover file found".to_string()))
 }
-
