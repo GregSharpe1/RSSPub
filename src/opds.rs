@@ -99,10 +99,10 @@ pub async fn generate_opds_feed(base_url: &str, dir_path: &str) -> Result<String
 
 fn schedule_name_from_filename(filename: &str) -> Option<String> {
     let name = filename.strip_prefix("rss_digest_")?.strip_suffix(".epub")?;
-    if name.len() <= 16 {
+    if name.len() <= 15 {
         return None;
     }
-    let (schedule_name, timestamp) = name.split_at(name.len() - 16);
+    let (schedule_name, timestamp) = name.split_at(name.len() - 15);
     let schedule_name = schedule_name.strip_suffix('_')?;
     if timestamp.len() != 15
         || timestamp.as_bytes().get(8) != Some(&b'_')
