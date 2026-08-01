@@ -33,6 +33,7 @@ pub async fn list_schedules(
         {
             response.push(ScheduleResponse {
                 id: s.id.unwrap_or_default(),
+                name: s.name,
                 time: Utc::now().to_rfc3339(),
                 active: s.active,
                 schedule_type: s.schedule_type,
