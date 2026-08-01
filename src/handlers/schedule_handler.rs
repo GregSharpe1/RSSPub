@@ -60,6 +60,7 @@ pub async fn add_schedule(
 ) -> Result<StatusCode, (StatusCode, String)> {
     let cron_expression = build_cron_expression(&payload)?;
     let override_to_email = validate_override_email(payload.override_to_email)?;
+    if payload.schedule_type == "wallabag" && override_to_email.is_some() { return Err((StatusCode::BAD_REQUEST, "override_to_email is not supported for wallabag schedules".to_string())); }
     let fetch_since_hours_override = validate_fetch_since_hours_override(
         &payload.schedule_type,
         payload.fetch_since_hours_override,
@@ -103,6 +104,7 @@ pub async fn update_schedule(
 ) -> Result<StatusCode, (StatusCode, String)> {
     let cron_expression = build_cron_expression(&payload)?;
     let override_to_email = validate_override_email(payload.override_to_email)?;
+    if payload.schedule_type == "wallabag" && override_to_email.is_some() { return Err((StatusCode::BAD_REQUEST, "override_to_email is not supported for wallabag schedules".to_string())); }
     let fetch_since_hours_override = validate_fetch_since_hours_override(
         &payload.schedule_type,
         payload.fetch_since_hours_override,
@@ -276,7 +278,7 @@ async fn restart_schedule(
         if let Err(e) = sched.shutdown().await {
             warn!("Failed to shutdown previous scheduler: {}", e);
         }
-        match scheduler::init_scheduler(state.db.clone()).await {
+        match scheduler::init_scheduler(state.db.clone(), state.wallabag_sync_lock.clone()).await {
             Ok(new_sched) => *sched = new_sched,
             Err(e) => {
                 tracing::error!("Failed to restart scheduler: {}", e);
