@@ -8,17 +8,13 @@ use askama::Template;
 pub struct OpdsTemplate<'a> {
     pub updated: &'a str,
     pub base_url: &'a str,
-    pub entries: Vec<OpdsEntry>,
+    pub entries: Vec<OpdsEntry<'a>>,
 }
 
-pub struct OpdsEntry {
-    pub filename: String,
-    pub title: String,
-    pub description: String,
-    pub author: Option<String>,
-    pub source_url: Option<String>,
+pub struct OpdsEntry<'a> {
+    pub filename: &'a str,
     pub modified: String,
-    pub published: Option<String>,
+    pub date_str: String,
     pub download_url: String,
 }
 
@@ -47,18 +43,13 @@ pub async fn generate_opds_feed(base_url: &str, dir_path: &str) -> Result<String
         Utc::now().to_rfc3339()
     };
 
-    let publications = rusqlite::Connection::open("./db/rpub.db").ok().and_then(|conn| crate::db::list_epub_publications(&conn).ok()).unwrap_or_default();
     let template_entries: Vec<OpdsEntry> = entries.iter().map(|(filename, modified)| {
+        let date_str = modified.format("%Y-%m-%d").to_string();
         let download_url = format!("{}/epubs/{}", base_url, filename);
-        let publication = publications.iter().find(|publication| publication.filename == *filename);
         OpdsEntry {
-            filename: filename.clone(),
-            title: publication.map(|p| p.title.clone()).unwrap_or_else(|| format!("RSS Digest - {}", modified.format("%Y-%m-%d"))),
-            description: publication.and_then(|p| p.description.clone()).unwrap_or_else(|| format!("RSS Digest for {}", modified.format("%Y-%m-%d"))),
-            author: publication.and_then(|p| p.author.clone()),
-            source_url: publication.and_then(|p| p.source_url.clone()),
+            filename,
             modified: modified.to_rfc3339(),
-            published: publication.and_then(|p| p.source_created_at.clone()),
+            date_str,
             download_url,
         }
     }).collect();
