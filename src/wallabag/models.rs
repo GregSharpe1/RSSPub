@@ -26,6 +26,29 @@ impl<'de> Deserialize<'de> for WallabagTag {
     }
 }
 
+fn deserialize_boolish<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Boolish {
+        Bool(bool),
+        Integer(i64),
+        Text(String),
+    }
+
+    match Boolish::deserialize(deserializer)? {
+        Boolish::Bool(value) => Ok(value),
+        Boolish::Integer(value) => Ok(value != 0),
+        Boolish::Text(value) => match value.as_str() {
+            "1" | "true" => Ok(true),
+            "0" | "false" => Ok(false),
+            _ => Err(serde::de::Error::custom("expected a boolean or 0/1")),
+        },
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct WallabagEntry {
     pub id: i64,
@@ -40,7 +63,7 @@ pub struct WallabagEntry {
     pub reading_time: Option<i32>,
     pub preview_picture: Option<String>,
     #[serde(default)] pub tags: Vec<WallabagTag>,
-    #[serde(default)] pub is_archived: bool,
+    #[serde(default, deserialize_with = "deserialize_boolish")] pub is_archived: bool,
 }
 
 fn epoch() -> DateTime<Utc> { DateTime::<Utc>::from(std::time::SystemTime::UNIX_EPOCH) }
@@ -68,7 +91,8 @@ mod tests {
             "created_at": "2026-08-01T00:00:00+00:00",
             "updated_at": "2026-08-01T00:00:00+00:00",
             "published_by": [],
-            "tags": ["test"]
+            "tags": ["test"],
+            "is_archived": 0
         }"#).unwrap();
 
         assert_eq!(entry.tags[0].label, "test");
