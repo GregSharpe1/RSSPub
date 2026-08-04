@@ -111,6 +111,11 @@ pub fn init_db(path: &str) -> rusqlite::Result<Connection> {
             cover_text_color TEXT NOT NULL DEFAULT 'white',
             cover_text_position TEXT NOT NULL DEFAULT 'bottom-right',
             cover_text_size TEXT NOT NULL DEFAULT 'small'
+            ,publication_name TEXT NOT NULL DEFAULT 'RSS Digest'
+            ,cover_text_template TEXT NOT NULL DEFAULT '{{publication_name}}
+{{date}}'
+            ,default_timezone TEXT NOT NULL DEFAULT 'UTC'
+            ,edition TEXT NOT NULL DEFAULT ''
         )",
         [],
     )?;
@@ -143,6 +148,7 @@ pub fn init_db(path: &str) -> rusqlite::Result<Connection> {
     migration::migrate_schedule_fetch_since_hours_override(&conn)?;
     migration::migrate_schedule_categories(&conn)?;
     migration::migrate_general_config_cover_text(&conn)?;
+    migration::migrate_general_config_publication(&conn)?;
     migration::migrate_email_config_smtp_username(&conn)?;
     Ok(conn)
 }

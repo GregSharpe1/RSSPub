@@ -12,6 +12,10 @@
     let coverTextColor: CoverTextColor = "white";
     let coverTextPosition: CoverTextPosition = "bottom-right";
     let coverTextSize: CoverTextSize = "small";
+    let publicationName = "RSS Digest";
+    let coverTextTemplate = "{{publication_name}}\n{{date}}";
+    let defaultTimezone = "UTC";
+    let edition = "";
     let loading = false;
     let message = "";
 
@@ -29,6 +33,10 @@
             coverTextColor = config.cover_text_color ?? "white";
             coverTextPosition = config.cover_text_position ?? "bottom-right";
             coverTextSize = config.cover_text_size ?? "small";
+            publicationName = config.publication_name ?? "RSS Digest";
+            coverTextTemplate = config.cover_text_template ?? "{{publication_name}}\n{{date}}";
+            defaultTimezone = config.default_timezone ?? "UTC";
+            edition = config.edition ?? "";
         } catch (e: any) {
             message = "Failed to load config: " + e.message;
         } finally {
@@ -47,6 +55,10 @@
                 cover_text_color: coverTextColor,
                 cover_text_position: coverTextPosition,
                 cover_text_size: coverTextSize,
+                publication_name: publicationName,
+                cover_text_template: coverTextTemplate,
+                default_timezone: defaultTimezone,
+                edition,
             });
             message = "Configuration saved successfully.";
         } catch (e: any) {
@@ -94,6 +106,22 @@
         </div>
 
         <div class="form-group">
+            <label for="publication-name">Publication Name</label>
+            <div class="input-group"><input id="publication-name" bind:value={publicationName} /></div>
+        </div>
+
+        <div class="form-group">
+            <label for="default-timezone">Default Timezone</label>
+            <div class="input-group"><input id="default-timezone" bind:value={defaultTimezone} placeholder="Europe/London" /></div>
+            <small>Used for manually generated EPUBs. Invalid values fall back to UTC.</small>
+        </div>
+
+        <div class="form-group">
+            <label for="edition">Edition (optional)</label>
+            <div class="input-group"><input id="edition" bind:value={edition} placeholder="Morning Edition" /></div>
+        </div>
+
+        <div class="form-group">
             <label for="cover-text-enabled">Cover Text in Cover Image</label>
             <div class="input-group">
                 <input
@@ -105,6 +133,12 @@
         </div>
 
         {#if coverTextEnabled}
+            <div class="form-group cover-template-group">
+                <label for="cover-text-template">Cover Text Template</label>
+                <textarea id="cover-text-template" rows="4" bind:value={coverTextTemplate}></textarea>
+                <small>Supported placeholders: &#123;&#123;publication_name&#125;&#125;, &#123;&#123;date&#125;&#125;, &#123;&#123;time&#125;&#125;, &#123;&#123;weekday&#125;&#125;, &#123;&#123;day&#125;&#125;, &#123;&#123;month&#125;&#125;, &#123;&#123;year&#125;&#125;, &#123;&#123;edition&#125;&#125;, &#123;&#123;article_count&#125;&#125;, &#123;&#123;context&#125;&#125;.</small>
+                <small>Example: &#123;&#123;publication_name&#125;&#125;<br />&#123;&#123;date&#125;&#125;<br />&#123;&#123;edition&#125;&#125;</small>
+            </div>
             <div class="form-group">
                 <label for="cover-text-color">Cover Text Color</label>
                 <div class="input-group">

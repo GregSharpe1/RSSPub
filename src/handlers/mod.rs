@@ -1,10 +1,12 @@
 use crate::opds;
 use crate::util;
 use axum::{
-    extract::{ Multipart},
+    extract::{Multipart, State},
     http::{header, HeaderMap, StatusCode},
     response::IntoResponse,
 };
+use crate::models::AppState;
+use std::sync::Arc;
 use tokio::io::AsyncWriteExt;
 use tracing::{info};
 
@@ -18,7 +20,10 @@ pub mod config_handler;
 pub mod domain_override_handler;
 pub mod category_handler;
 
-pub async fn opds_handler(headers: HeaderMap) -> Result<impl IntoResponse, (StatusCode, String)> {
+pub async fn opds_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, (StatusCode, String)> {
     let host = headers
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
@@ -31,7 +36,12 @@ pub async fn opds_handler(headers: HeaderMap) -> Result<impl IntoResponse, (Stat
 
     let base_url = format!("{}://{}", scheme, host);
 
-    let xml = opds::generate_opds_feed(&base_url, util::EPUB_OUTPUT_DIR)
+    let publication_name = state.db.lock()
+        .ok()
+        .and_then(|conn| crate::db::get_general_config(&conn).ok())
+        .map(|config| config.publication_name)
+        .unwrap_or_else(|| "RSS Digest".to_string());
+    let xml = opds::generate_opds_feed(&base_url, util::EPUB_OUTPUT_DIR, &publication_name)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
@@ -88,4 +98,3 @@ pub async fn upload_cover(mut multipart: Multipart) -> Result<StatusCode, (Statu
 
     Err((StatusCode::BAD_REQUEST, "No cover file found".to_string()))
 }
-

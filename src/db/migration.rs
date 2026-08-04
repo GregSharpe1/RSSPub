@@ -196,6 +196,20 @@ pub fn migrate_general_config_cover_text(conn: &Connection) -> Result<(), Error>
     Ok(())
 }
 
+pub fn migrate_general_config_publication(conn: &Connection) -> Result<(), Error> {
+    for (column, definition) in [
+        ("publication_name", "TEXT NOT NULL DEFAULT 'RSS Digest'"),
+        ("cover_text_template", "TEXT NOT NULL DEFAULT '{{publication_name}}\n{{date}}'"),
+        ("default_timezone", "TEXT NOT NULL DEFAULT 'UTC'"),
+        ("edition", "TEXT NOT NULL DEFAULT ''"),
+    ] {
+        if !has_column(conn, "general_config", column) {
+            conn.execute(&format!("ALTER TABLE general_config ADD COLUMN {} {}", column, definition), [])?;
+        }
+    }
+    Ok(())
+}
+
 fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
     conn.query_row(
         &format!(

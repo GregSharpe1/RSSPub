@@ -1,4 +1,4 @@
-FROM rust:1.92.0-slim-trixie as builder
+FROM rust:1.97.1-slim-trixie as builder
 
 WORKDIR /usr/src/rsspub
 

@@ -1,7 +1,7 @@
 use chrono::Utc;
 use rusqlite::{Connection, Result, Transaction, params};
 
-use crate::models::{CoverTextColor, CoverTextPosition, CoverTextSize, DomainOverride, EmailConfig, GeneralConfig, ProcessorType, ReadItLaterArticle, Schedule};
+use crate::models::{default_cover_text_template, default_publication_name, CoverTextColor, CoverTextPosition, CoverTextSize, DomainOverride, EmailConfig, GeneralConfig, ProcessorType, ReadItLaterArticle, Schedule};
 
 pub mod category_db;
 pub mod feed_db;
@@ -218,7 +218,7 @@ pub fn mark_articles_as_read(conn: &Connection, ids: &[i64]) -> Result<()> {
 }
 
 pub fn get_general_config(conn: &Connection) -> Result<GeneralConfig> {
-    let mut stmt = conn.prepare("SELECT fetch_since_hours, image_timeout_seconds, cover_text_enabled, cover_text_color, cover_text_position, cover_text_size FROM general_config WHERE id = 1")?;
+    let mut stmt = conn.prepare("SELECT fetch_since_hours, image_timeout_seconds, cover_text_enabled, cover_text_color, cover_text_position, cover_text_size, publication_name, cover_text_template, default_timezone, edition FROM general_config WHERE id = 1")?;
     let mut config_iter = stmt.query_map([], |row| {
         let cover_text_color = row.get::<_, String>(3).unwrap_or_else(|_| "white".to_string());
         let cover_text_position = row
@@ -233,6 +233,10 @@ pub fn get_general_config(conn: &Connection) -> Result<GeneralConfig> {
             cover_text_color: CoverTextColor::from_db(&cover_text_color),
             cover_text_position: CoverTextPosition::from_db(&cover_text_position),
             cover_text_size: CoverTextSize::from_db(&cover_text_size),
+            publication_name: row.get::<_, String>(6).unwrap_or_else(|_| default_publication_name()),
+            cover_text_template: row.get::<_, String>(7).unwrap_or_else(|_| default_cover_text_template()),
+            default_timezone: row.get::<_, String>(8).unwrap_or_else(|_| "UTC".to_string()),
+            edition: row.get::<_, String>(9).unwrap_or_default(),
         })
     })?;
 
@@ -246,14 +250,18 @@ pub fn get_general_config(conn: &Connection) -> Result<GeneralConfig> {
             cover_text_color: CoverTextColor::default(),
             cover_text_position: CoverTextPosition::default(),
             cover_text_size: CoverTextSize::default(),
+            publication_name: default_publication_name(),
+            cover_text_template: default_cover_text_template(),
+            default_timezone: "UTC".to_string(),
+            edition: String::new(),
         })
     }
 }
 
 pub fn update_general_config(conn: &Connection, config: &GeneralConfig) -> Result<()> {
     conn.execute(
-        "INSERT OR REPLACE INTO general_config (id, fetch_since_hours, image_timeout_seconds, cover_text_enabled, cover_text_color, cover_text_position, cover_text_size) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)",
-        params![config.fetch_since_hours, config.image_timeout_seconds, config.cover_text_enabled, config.cover_text_color.as_str(), config.cover_text_position.as_str(), config.cover_text_size.as_str()],
+        "INSERT OR REPLACE INTO general_config (id, fetch_since_hours, image_timeout_seconds, cover_text_enabled, cover_text_color, cover_text_position, cover_text_size, publication_name, cover_text_template, default_timezone, edition) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![config.fetch_since_hours, config.image_timeout_seconds, config.cover_text_enabled, config.cover_text_color.as_str(), config.cover_text_position.as_str(), config.cover_text_size.as_str(), config.publication_name, config.cover_text_template, config.default_timezone, config.edition],
     )?;
     Ok(())
 }
@@ -310,6 +318,10 @@ mod tests {
                 cover_text_color TEXT NOT NULL DEFAULT 'white',
                 cover_text_position TEXT NOT NULL DEFAULT 'bottom-right',
                 cover_text_size TEXT NOT NULL DEFAULT 'small'
+                ,publication_name TEXT NOT NULL DEFAULT 'RSS Digest'
+                ,cover_text_template TEXT NOT NULL DEFAULT '{{publication_name}}\n{{date}}'
+                ,default_timezone TEXT NOT NULL DEFAULT 'UTC'
+                ,edition TEXT NOT NULL DEFAULT ''
             )",
             [],
         )
@@ -329,6 +341,10 @@ mod tests {
             cover_text_color: CoverTextColor::Black,
             cover_text_position: CoverTextPosition::TopLeft,
             cover_text_size: CoverTextSize::Large,
+            publication_name: "Test Daily".to_string(),
+            cover_text_template: "{{date}}".to_string(),
+            default_timezone: "Europe/London".to_string(),
+            edition: "Morning Edition".to_string(),
         };
 
         update_general_config(&conn, &new_config).unwrap();
@@ -349,6 +365,10 @@ mod tests {
             cover_text_color: CoverTextColor::White,
             cover_text_position: CoverTextPosition::BottomRight,
             cover_text_size: CoverTextSize::Small,
+            publication_name: "RSS Digest".to_string(),
+            cover_text_template: "{{publication_name}}\n{{date}}".to_string(),
+            default_timezone: "UTC".to_string(),
+            edition: String::new(),
         };
         update_general_config(&conn, &updated_config).unwrap();
 

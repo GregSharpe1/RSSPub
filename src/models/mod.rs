@@ -178,6 +178,7 @@ pub struct UpdateReadItLaterStatusRequest {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct GeneralConfig {
+    #[serde(default = "default_fetch_since_hours")]
     pub fetch_since_hours: i32,
     #[serde(default = "default_timeout")]
     pub image_timeout_seconds: i32,
@@ -189,6 +190,14 @@ pub struct GeneralConfig {
     pub cover_text_position: CoverTextPosition,
     #[serde(default = "default_cover_text_size")]
     pub cover_text_size: CoverTextSize,
+    #[serde(default = "default_publication_name")]
+    pub publication_name: String,
+    #[serde(default = "default_cover_text_template")]
+    pub cover_text_template: String,
+    #[serde(default = "default_timezone")]
+    pub default_timezone: String,
+    #[serde(default)]
+    pub edition: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -302,8 +311,37 @@ fn default_cover_text_size() -> CoverTextSize {
     CoverTextSize::default()
 }
 
+pub fn default_publication_name() -> String {
+    "RSS Digest".to_string()
+}
+
+fn default_fetch_since_hours() -> i32 {
+    24
+}
+
+pub fn default_cover_text_template() -> String {
+    "{{publication_name}}\n{{date}}".to_string()
+}
+
 fn default_timeout() -> i32 {
     45
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GeneralConfig;
+
+    #[test]
+    fn old_general_config_deserializes_with_new_defaults() {
+        let config: GeneralConfig = serde_yaml::from_str(
+            "fetch_since_hours: 24\ncover_text_enabled: false\n",
+        )
+        .unwrap();
+        assert_eq!(config.publication_name, "RSS Digest");
+        assert_eq!(config.cover_text_template, "{{publication_name}}\n{{date}}");
+        assert_eq!(config.default_timezone, "UTC");
+        assert!(config.edition.is_empty());
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
